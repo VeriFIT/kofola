@@ -57,6 +57,10 @@ is included in the language specified by `B.hoa` and prints the result to the st
 ./kofola A.hoa B.hoa --inclusion
 ```
 
+A and B can also be given one after the other in a single file or on the standard input
+(`cat A.hoa B.hoa | ./kofola --inclusion`). The exit code is `0` if the inclusion holds,
+`1` if it does not, and `2` on an error (e.g. a missing or malformed automaton).
+
 The following command determinizes the omega automaton `A.hoa` and prints the
 resulting deterministic automaton to the standard output:
 

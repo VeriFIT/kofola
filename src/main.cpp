@@ -16,6 +16,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 // kofola
+#include <memory>
 #include "util/helpers.hpp"
 #include "complement/complement_tela.hpp"
 #include "inclusion/emptiness_check.hpp"
@@ -308,18 +309,40 @@ int main(int argc, char *argv[])
 		// default algorithm for nondeterministic accepting components in inclusion
 		if(kofola::OPTIONS.params.count("nac-alg") == 0) kofola::OPTIONS.params["nac-alg"] = "subs_tup";
 
-        spot::parsed_aut_ptr parsed_aut_A = nullptr;
-        spot::parsed_aut_ptr parsed_aut_B = nullptr;
-        try {
-            spot::automaton_stream_parser parser_A(options.filenames.at(0)); // first filename provided as automaton A
-            parsed_aut_A = parser_A.parse(dict);
-            if (parsed_aut_A->format_errors(std::cerr)) { return EXIT_FAILURE; }
-            spot::twa_graph_ptr aut_A = parsed_aut_A->aut;
+        // exit codes: 0 = inclusion holds, 1 = it does not, 2 = error
+        if (options.filenames.size() != 1 && options.filenames.size() != 2) {
+            std::cerr << "Error: --inclusion expects two automata: either in two "
+                "files, or one after the other in one file (or stdin)\n";
+            return 2;
+        }
 
-            spot::automaton_stream_parser parser_B(options.filenames.at(1)); // second filename provided as automaton B
-            parsed_aut_B = parser_B.parse(dict);
-            if (parsed_aut_B->format_errors(std::cerr)) { return EXIT_FAILURE; }
-            spot::twa_graph_ptr aut_B = parsed_aut_B->aut;
+        try {
+            // A is the first automaton, B the second one (from the second
+            // file, or from the same file/stream after A)
+            spot::automaton_stream_parser parser_A(options.filenames.front());
+            std::unique_ptr<spot::automaton_stream_parser> parser_B_own;
+            spot::automaton_stream_parser* parser_B = &parser_A;
+            if (options.filenames.size() == 2) {
+                parser_B_own = std::make_unique<spot::automaton_stream_parser>(options.filenames[1]);
+                parser_B = parser_B_own.get();
+            }
+
+            auto parse_one = [&dict](spot::automaton_stream_parser& parser,
+                                     const std::string& what) -> spot::twa_graph_ptr {
+                spot::parsed_aut_ptr parsed = parser.parse(dict);
+                if (parsed->format_errors(std::cerr)) { return nullptr; }
+                if (!parsed->aut) {
+                    std::cerr << "Error: no automaton found for " << what << "\n";
+                }
+                return parsed->aut;
+            };
+
+            spot::twa_graph_ptr aut_A = parse_one(parser_A, "A (" + options.filenames.front() + ")");
+            if (!aut_A) { return 2; }
+            spot::twa_graph_ptr aut_B = parse_one(*parser_B, (options.filenames.size() == 2) ?
+                "B (" + options.filenames.back() + ")" :
+                "B after A in " + options.filenames.front() + " (give A and B in two files, or both in one)");
+            if (!aut_B) { return 2; }
 
             kofola::inclusion_check inclusion_checker(aut_A, aut_B);
             bool kofola_res = inclusion_checker.inclusion();
