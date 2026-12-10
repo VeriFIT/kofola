@@ -241,6 +241,14 @@ namespace kofola
 		return it != container.end() && it->second == value;
 	}
 
+  /// the keys of --params that kofola reads
+  extern const std::set<std::string> KNOWN_PARAMS;
+
+  /// parses a string with parameters of the form "key=value;flag;..."; a bare
+  /// "flag" means "flag=yes", empty segments are skipped, unknown keys produce
+  /// a warning on stderr; throws std::runtime_error on an empty or repeated key
+  string_to_string_dict parse_params(const std::string& str);
+
   /// throws std::runtime_error if the value of the nac-alg parameter is not
   /// one of the supported ones (subs_tup, safra)
   inline void check_nac_alg(const string_to_string_dict& params)
