@@ -1152,6 +1152,17 @@ namespace helpers {
         auto initial_scc = si.initial();
         scc_max_runs[initial_scc] = 1;
 
+        // can the SCC emit runs into its successors at many different times?
+        // (a non-trivial SCC with outgoing edges can; so can every SCC
+        // downstream of such an SCC)
+        std::vector<bool> feeds_repeatedly(nc, false);
+
+        // number of states of an SCC: a bound on the simultaneous runs in it,
+        // since runs that meet in a state are merged
+        auto scc_size = [&si](unsigned scc) {
+            return static_cast<unsigned>(si.states_of(scc).size());
+        };
+
         // traversing in topological order
         for (unsigned i = nc; i > 0; --i) {
             unsigned curr_scc = i - 1;
@@ -1160,8 +1171,12 @@ namespace helpers {
                 continue;
             }
 
+            if (!si.is_trivial(curr_scc)) {
+                feeds_repeatedly[curr_scc] = true;
+            }
+
             // iterate over all nondet jumps from current SCC and add the number of runs to the successor SCCs
-            // invariant: when we process the current SCC, we already know the number of runs to reach it from the initial SCC, 
+            // invariant: when we process the current SCC, we already know the number of runs to reach it from the initial SCC,
             //            so we can add this number to all successor SCCs reachable by a nondet jump
             std::vector<unsigned> max_from_single_state(nc, 0);
             for(auto s: si.states_of(curr_scc)) {
@@ -1183,32 +1198,26 @@ namespace helpers {
 
             for(unsigned dst_scc = 0; dst_scc < nc; ++dst_scc) {
                 if(max_from_single_state[dst_scc] > 0) {
-                    scc_max_runs[dst_scc] += max_from_single_state[dst_scc];
+                    if (feeds_repeatedly[curr_scc]) {
+                        // new runs can keep arriving; only merging bounds them
+                        scc_max_runs[dst_scc] = scc_size(dst_scc);
+                        feeds_repeatedly[dst_scc] = true;
+                    } else {
+                        // each of the runs in the current SCC can jump (see #40)
+                        scc_max_runs[dst_scc] += scc_max_runs[curr_scc] * max_from_single_state[dst_scc];
+                    }
+                    scc_max_runs[dst_scc] = std::min(scc_max_runs[dst_scc], scc_size(dst_scc));
                 }
             }
 
         }
 
-        // now we know the number of runs to reach each SCC from the initial SCC, we can calculate the number of runs in the partition 
-        // as the sum of runs to reach terminal init.almost-det. SCCs in the partition
+        // runs in different SCCs of the partition exist simultaneously, so
+        // the bound for the partition is the sum over all its SCCs
         unsigned max_runs = 0;
         for(unsigned scc = 0; scc < nc; ++scc) {
-            auto succ_sccs = si.succ(scc);
-            unsigned initial_almost_det_succs = 0;
-
             auto in_partition = info.part_to_scc_map_.at(part_index).find(scc) != info.part_to_scc_map_.at(part_index).end();
-            if(!in_partition) {
-                continue;
-            }
-            
-            for(unsigned succ_scc: succ_sccs) {
-                auto in_partition = info.part_to_scc_map_.at(part_index).find(succ_scc) != info.part_to_scc_map_.at(part_index).end();
-
-                if(in_partition) {
-                initial_almost_det_succs++;
-                }
-            }
-            if(initial_almost_det_succs == 0) { // terminal init.almost-det. SCC
+            if(in_partition) {
                 max_runs += scc_max_runs[scc];
             }
         }

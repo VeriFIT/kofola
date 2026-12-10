@@ -84,6 +84,17 @@ spot::twa_graph_ptr kofola::complement_tela(const spot::twa_graph_ptr& aut)
 	spot::scc_info scc(aut_reduced, spot::scc_info_options::ALL);
 
 	if (kofola::has_value("postponed", "yes", kofola::OPTIONS.params)) { // postponed procedure
+		// The decomposer copies the marks of the input and interprets them as
+		// Büchi (set_buchi()), so the input has to be a TBA (see #33).
+		if (!aut_reduced->acc().is_buchi()) {
+			spot::postprocessor p_tba;
+			p_tba.set_type(spot::postprocessor::Buchi);
+			p_tba.set_level(spot::postprocessor::Low);
+			aut_reduced = p_tba.run(aut_reduced);
+			spot::scc_info scc_tba(aut_reduced, spot::scc_info_options::ALL);
+			scc = scc_tba;
+		}
+
 		// saturation
 		if (kofola::has_value("saturate", "yes", kofola::OPTIONS.params)) {
 			aut_reduced = kofola::saturate(aut_reduced, scc);
@@ -105,7 +116,12 @@ spot::twa_graph_ptr kofola::complement_tela(const spot::twa_graph_ptr& aut)
 			p_pre.set_type(spot::postprocessor::Buchi);
 			p_pre.set_level(spot::postprocessor::High);
 
-			spot::postprocessor p_post;
+			// Spot's simulation-based transition pruning can take extremely long
+			// on the intermediate complements and products (see #45), so it is
+			// disabled for the reductions between the steps
+			spot::option_map post_opts;
+			post_opts.set("simul-trans-pruning", 0);
+			spot::postprocessor p_post(&post_opts);
 			p_post.set_type(spot::postprocessor::Generic);
 			if (kofola::has_value("low_red_interm", "yes", kofola::OPTIONS.params)) {
 				p_post.set_level(spot::postprocessor::Low);
