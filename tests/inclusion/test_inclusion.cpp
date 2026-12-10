@@ -94,3 +94,30 @@ TEST_CASE("Inclusion with early simulation enabled", "[inclusion][early_sim]") {
         }
     }
 }
+TEST_CASE("Inclusion regressions (acceptance of A, SCC mark merging, parallel edges)", "[inclusion][regression]") {
+    const std::string dir = "tests/test_data/inclusion_regress/";
+    const std::vector<std::tuple<std::string, std::string, bool>> test_cases = {
+        // #34: A with acceptance 't' / generalized Büchi must not be read as Büchi
+        {"true.hoa", "false.hoa", false},
+        {"gen_buchi_empty.hoa", "false.hoa", true},
+        {"gen_buchi_empty.hoa", "gen_buchi_empty.hoa", true},
+        // #35: marks accumulated in merged SCC roots must not be dropped
+        {"merge_acc_A.hoa", "FGa.hoa", false},
+        // #36: the accepting one of two parallel edges of A must be used
+        {"parallel_edges_A.hoa", "empty_buchi.hoa", false},
+    };
+
+    for (const auto& tc : test_cases) {
+        const auto& [a_file, b_file, expected] = tc;
+
+        SECTION(std::string("Regression pair: ") + a_file + " ⊆ " + b_file) {
+            auto A = test_utils::load_automaton_from_file(dir + a_file);
+            auto B = test_utils::load_automaton_from_file(dir + b_file);
+
+            CHECK(check_inclusion_kofola(A, B) == expected);
+            CHECK(check_inclusion_kofola(A, B, [](kofola::options& opts) {
+                opts.params["early_sim"] = "yes";
+            }) == expected);
+        }
+    }
+}
