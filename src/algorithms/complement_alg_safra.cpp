@@ -135,13 +135,14 @@ bool compare_braces(const std::vector<int>& braces, int a, int b)
 // } // simulation_reduce() }}}
 
 
-unsigned determine_color (safra_tree& next)
+/// 'topbrace' is the number of braces of the source tree: the braces with a
+/// higher index were created in this step and emit no red events
+unsigned determine_color (safra_tree& next, int topbrace)
 { // {{{
   // std::cout << "Compute the color for next: " << next.to_string() << std::endl;
   int min_dcc = INT_MAX;
   int min_acc = INT_MAX;
 
-  int topbrace = next.braces_.size();
   constexpr char is_empty = 1;
   constexpr char is_green = 2;
   std::vector<char> empty_green;
@@ -472,7 +473,7 @@ mstate_col_set complement_safra::get_succ_active(
   // }
 
   // now compute the colour
-  unsigned colour = determine_color(next);
+  unsigned colour = determine_color(next, static_cast<int>(src_safra->st_.braces_.size()));
   std::shared_ptr<mstate> ms(new mstate_safra(next));
 
   DEBUG_PRINT_LN("Done computing color for trans to " + ms->to_string() + ": "
