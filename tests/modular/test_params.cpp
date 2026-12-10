@@ -46,3 +46,63 @@ TEST_CASE("--params parsing", "[params][regression]") {
         }
     }
 }
+
+#include <spot/twa/twagraph.hh>
+#include "complement/complement_tela.hpp"
+#include "../utils/test_utils.hpp"
+
+namespace {
+// two cycles of length n with a single accepting edge each; 2n+1 states and
+// 6 atomic propositions (so that the preprocessing keeps all states)
+spot::twa_graph_ptr two_long_cycles(unsigned n) {
+    auto aut = spot::make_twa_graph(spot::make_bdd_dict());
+    std::vector<bdd> ap;
+    for (const char* p : {"a", "b", "c", "d", "e", "f"}) {
+        ap.push_back(bdd_ithvar(aut->register_ap(p)));
+    }
+    aut->set_buchi();
+    aut->new_states(2 * n + 1);
+    aut->set_init_state(0);
+    aut->new_edge(0, 1, ap[0]);
+    aut->new_edge(0, n + 1, ap[0]);
+    for (unsigned c = 0; c < 2; ++c) {
+        unsigned base = 1 + c * n;
+        for (unsigned i = 0; i < n; ++i) {
+            unsigned nxt = base + (i + 1) % n;
+            if (i == n - 1) {
+                aut->new_edge(base + i, nxt, ap[c], {0});
+                aut->new_edge(base + i, nxt, !ap[c]);
+            } else {
+                aut->new_edge(base + i, nxt, bddtrue);
+            }
+        }
+    }
+    return aut;
+}
+}
+
+TEST_CASE("a large automaton does not turn off sim-ms-prune for later ones", "[params][regression]") {
+    // #53: complementing an automaton with >= 8000 states set sim-ms-prune=no
+    // in the global options for the rest of the run
+    struct options_guard {
+        kofola::options saved = kofola::OPTIONS;
+        ~options_guard() { kofola::OPTIONS = saved; }
+    } guard;
+    kofola::OPTIONS.operation = "complement";
+    kofola::OPTIONS.output_type = "tela";
+    kofola::OPTIONS.params["merge_iwa"] = "yes";
+    kofola::OPTIONS.params["merge_det"] = "yes";
+    kofola::OPTIONS.params["sim-ms-prune"] = "yes";
+
+    auto small = test_utils::load_automaton_from_file(
+        "tests/test_data/output_type_regress/sim_prune_small.hoa");
+    REQUIRE(small != nullptr);
+    const unsigned before = kofola::complement_tela(small)->num_states();
+
+    auto big = two_long_cycles(4000);
+    REQUIRE(big->num_states() >= 8000);
+    kofola::complement_tela(big);
+
+    CHECK(kofola::has_value("sim-ms-prune", "yes", kofola::OPTIONS.params));
+    CHECK(kofola::complement_tela(small)->num_states() == before);
+}

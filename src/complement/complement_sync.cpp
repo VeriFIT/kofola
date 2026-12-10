@@ -123,12 +123,12 @@ namespace helpers {
             std::cerr << "\n\n\n\n";
         }
 
-        // we don't use pruning of macrostates for large automata
-        if(aut->num_states() >= 8000) {
-            kofola::OPTIONS.params["sim-ms-prune"] = "no";
-        }
-        
-        if(kofola::has_value("sim-ms-prune", "yes", kofola::OPTIONS.params)) {
+        // we don't use pruning of macrostates for large automata; this is
+        // decided per automaton and must not change the global options (#53)
+        this->sim_prune_ = kofola::has_value("sim-ms-prune", "yes", kofola::OPTIONS.params) &&
+            aut->num_states() < 8000;
+
+        if(this->sim_prune_) {
             // Perform reduction and compute simulation on the current automaton.
             // This may change the automaton (state count, edges, etc.).
             this->reduce_and_compute_simulation();
@@ -178,7 +178,7 @@ namespace helpers {
 
         // Build reachability vector on the (possibly reduced) automaton.
         // Do not assume any particular SCC numbering direction.
-        if(kofola::has_value("sim-ms-prune", "yes", kofola::OPTIONS.params)) {
+        if(this->sim_prune_) {
             std::vector<std::set<int>> aux_reach = this->get_reachable_vector();
             for (unsigned st = 0; st < this->aut_->num_states(); ++st) {
                 const std::set<int> &old_set = aux_reach[st];
@@ -590,7 +590,7 @@ namespace helpers {
                 this->aut_, src.get_reach_set(), symbol);
 
         DEBUG_PRINT_LN("all succ over " + std::to_string(symbol) + "= " + std::to_string(all_succ));
-        if (kofola::has_value("sim-ms-prune", "yes", kofola::OPTIONS.params)) { // if doing simulation pruning
+        if (this->sim_prune_) { // if doing simulation pruning
             std::set<unsigned> pruned_succ = all_succ;
 
             std::set<unsigned> to_remove;
