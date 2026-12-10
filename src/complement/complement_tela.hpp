@@ -40,6 +40,10 @@ spot::twa_graph_ptr apply_postprocessing(const spot::twa_graph_ptr& aut, const s
 /// without reducing it
 spot::twa_graph_ptr convert_to_output_type(const spot::twa_graph_ptr& aut);
 
+/// copies the state names of 'from' to 'to', a transformed version of 'from',
+/// when the correspondence of their states is known
+void keep_state_names(const spot::const_twa_graph_ptr& from, const spot::twa_graph_ptr& to);
+
 /// complements a TELA using the synchronous algorithm (cf. paper)
 spot::twa_graph_ptr complement_sync(const spot::twa_graph_ptr& aut);
 

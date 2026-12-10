@@ -93,3 +93,47 @@ TEST_CASE("determinization falls back to Spot beyond the colour limit", "[output
               test_utils::determinize_check::passed);
     });
 }
+
+namespace {
+// true iff every state of 'aut' has a non-empty name
+bool all_states_named(const spot::twa_graph_ptr& aut) {
+    auto names = aut->get_named_prop<std::vector<std::string>>("state-names");
+    if (!names || names->size() < aut->num_states()) { return false; }
+    for (unsigned s = 0; s < aut->num_states(); ++s) {
+        if ((*names)[s].empty()) { return false; }
+    }
+    return true;
+}
+}
+
+TEST_CASE("show-macrostate-labels keeps the labels", "[output_type][regression]") {
+    // #51: the labels were dropped by the postprocessing unless raw=yes
+    for (const std::string type : {"tela", "buchi", "tgba"}) {
+        for (const std::string file : {"labels_fga_or_fgb.hoa", "labels_degen.hoa"}) {
+            SECTION("complement " + file + " as " + type) {
+                auto aut = test_utils::load_automaton_from_file(dir + file);
+                REQUIRE(aut != nullptr);
+                with_output_type("complement", type, [&]() {
+                    kofola::OPTIONS.params["show-macrostate-labels"] = "yes";
+                    auto res = kofola::complement_tela(aut);
+                    CHECK(all_states_named(res));
+                    CHECK(has_type(res, type));
+                    CHECK(test_utils::test_complement_equivalence(aut, false));
+                });
+            }
+        }
+        SECTION("determinize as " + type) {
+            auto aut = test_utils::load_automaton_from_file(dir + "labels_nondet_dba.hoa");
+            REQUIRE(aut != nullptr);
+            with_output_type("determinize", type, [&]() {
+                kofola::OPTIONS.params["show-macrostate-labels"] = "yes";
+                auto res = kofola::determinize_tela(aut);
+                CHECK(all_states_named(res));
+                CHECK(has_type(res, type));
+                CHECK(spot::is_deterministic(res));
+                CHECK(test_utils::test_determinize_equivalence(aut) ==
+                      test_utils::determinize_check::passed);
+            });
+        }
+    }
+}

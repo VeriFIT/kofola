@@ -110,8 +110,7 @@ namespace kofola
           uberstate_to_num_map_(),
           num_to_uberstate_map_(),
           cnt_state_(0),
-          show_names_(kofola::has_value("raw", "yes", kofola::OPTIONS.params) ||
-                      kofola::has_value("show-macrostate-labels", "yes", kofola::OPTIONS.params))
+          show_names_(kofola::skip_reduction(kofola::OPTIONS.params))
     {
         // compute supports, compatible symbols and accepting states
         for (unsigned i = 0; i < this->aut_->num_states(); ++i) {
@@ -573,10 +572,19 @@ namespace kofola
         const bool want_buchi = ("buchi" == kofola::OPTIONS.output_type);
         const bool want_tgba = ("tgba" == kofola::OPTIONS.output_type);
         const bool want_type = want_buchi || want_tgba;
-        const bool reduce = !kofola::has_value("raw", "yes", kofola::OPTIONS.params) &&
+        const bool reduce = !kofola::skip_reduction(kofola::OPTIONS.params) &&
             kofola::is_post_reduction_suitable(orig);
 
         if (!reduce && !want_type) { return det; }
+
+        if (!reduce) {   // try the conversion that keeps the states (and names)
+            spot::twa_graph_ptr conv = kofola::convert_to_output_type(det);
+            if (spot::is_deterministic(conv) &&
+                ((want_buchi && conv->acc().is_buchi()) ||
+                 (want_tgba && conv->acc().is_generalized_buchi()))) {
+                return conv;
+            }
+        }
 
         // only convert the acceptance, do not reduce
         spot::option_map opts;
@@ -607,7 +615,10 @@ namespace kofola
         //    can represent, even though the automaton we produced fits.
         try {
             auto post = p.run(det);
-            if (spot::is_deterministic(post)) { return post; }
+            if (spot::is_deterministic(post)) {
+                kofola::keep_state_names(det, post);
+                return post;
+            }
         }
         catch (const std::runtime_error&) { }
 
