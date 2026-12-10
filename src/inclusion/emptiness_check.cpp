@@ -77,9 +77,9 @@ namespace kofola {
 
     bool emptiness_check::check_simul_less(const std::shared_ptr<inclusion_mstate> &dst_mstate) {
         auto cond = dst_mstate->get_acc();
-        spot::acc_cond::mark_t zero{0};
         // traversing 'stack' in reversed order, while according to theorem in thesis, the cond has to be 0
-        for (auto it = dfs_acc_stack_.rbegin(); it != dfs_acc_stack_.rend() && cond == zero; ++it) {
+        // (note: `mark_t zero{0}` would be the set {0}, not the empty set)
+        for (auto it = dfs_acc_stack_.rbegin(); it != dfs_acc_stack_.rend() && !cond; ++it) {
             const auto &s = (*it).first;
             if (incl_checker_->subsum_less_early(dst_mstate, s)) {
                 for (auto it2 = dfs_acc_stack_.rbegin(); it2 != dfs_acc_stack_.rend() && (*it2).first != s; ++it2) {
@@ -135,9 +135,18 @@ namespace kofola {
                 }
                 // dfs_num_ initialised for dst_mstate
 
-                if (dfs_num_[dst_mstate] == UNDEFINED && !check_simul_less(dst_mstate))
-                {
+                bool descend = false;
+                if (dfs_num_[dst_mstate] == UNDEFINED) {
+                    // src_mstate has to be on the stack when checking for a
+                    // subsuming ancestor of dst_mstate: it is the nearest one,
+                    // and the mark of the edge entering it lies on the path
                     dfs_acc_stack_.emplace_back(src_mstate, src_mstate->get_acc());
+                    descend = !check_simul_less(dst_mstate);
+                    if (!descend) dfs_acc_stack_.pop_back();
+                }
+
+                if (descend)
+                {
                     // recursion nesting
                     #ifdef ENABLE_COUNTER
                         cnt_++;
@@ -163,7 +172,14 @@ namespace kofola {
                     for (auto it = state_jumps_to_cutoffs_[dst_mstate].begin(); it != state_jumps_to_cutoffs_[dst_mstate].end();) {
                         auto &jumping_dst_mstate = *it;
                         // same scenarios as for the exploration in original GS alg.
-                        if(dfs_num_[jumping_dst_mstate] == UNDEFINED && !check_simul_less(jumping_dst_mstate))
+                        bool jump = false;
+                        if(dfs_num_[jumping_dst_mstate] == UNDEFINED) {
+                            dfs_acc_stack_.emplace_back(src_mstate, src_mstate->get_acc());
+                            jump = !check_simul_less(jumping_dst_mstate);
+                            if (!jump) dfs_acc_stack_.pop_back();
+                        }
+
+                        if(jump)
                         {
                             #ifdef ENABLE_COUNTER
                                 cnt_++;
@@ -184,6 +200,8 @@ namespace kofola {
                         }
                         else if(on_stack_[jumping_dst_mstate] && merge_acc_marks(jumping_dst_mstate))
                             return false;
+                        else
+                            ++it;
                     }
 
                     if(recursion_like)
