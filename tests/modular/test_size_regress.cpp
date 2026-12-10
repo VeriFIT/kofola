@@ -40,3 +40,13 @@ TEST_CASE("Safra trees track only the states of their partition", "[size][regres
     CHECK(res->num_states() == 5);
     CHECK(res->num_sets() == 3);
 }
+
+TEST_CASE("Safra braces created in a step emit no red events", "[size][regression]") {
+    // #47: an abandoned new brace emitted a red event, which added two unused
+    // colours (5 instead of 3)
+    auto aut = test_utils::load_automaton_from_file(dir + "safra_abandoned_brace.hoa");
+    REQUIRE(aut != nullptr);
+    auto res = complement_raw(aut);
+    CHECK(res->num_states() == 3);
+    CHECK(res->num_sets() == 3);
+}
