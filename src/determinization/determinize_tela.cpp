@@ -7,6 +7,7 @@
 #include "determinize_alg_iadacs.hpp"
 #include "determinize_alg_mh.hpp"
 
+#include <iostream>
 #include <stack>
 
 #include <spot/twaalgos/hoa.hh>
@@ -368,7 +369,7 @@ namespace kofola
         }
 
         if (num_colours_ > SPOT_MAX_ACCSETS) {
-            throw std::runtime_error("the determinization needs " +
+            throw colour_limit_exceeded("the determinization needs " +
                 std::to_string(num_colours_) + " colours, more than the " +
                 std::to_string(SPOT_MAX_ACCSETS) + " supported by Spot");
         }
@@ -558,39 +559,93 @@ namespace kofola
         return false;
     } // has_nondet_acc_scc() }}}
 
-    /// Spot-based reduction of the determinized automaton 'det'.  Unlike
-    /// apply_postprocessing() used by complementation, the requested output type
-    /// is respected (Generic, i.e. Emerson-Lei, by default) and the result is
-    /// never forced into a TGBA: that conversion only succeeds for DBA-
-    /// recognizable languages and otherwise wastes a whole run of Spot on a
-    /// nondeterministic automaton that is thrown away.  'orig' is the input of
-    /// the determinization, used by the heuristic deciding whether the
-    /// reduction is affordable.
+    /// Spot-based reduction of the deterministic automaton 'det', and its
+    /// conversion to the requested output type.  Unlike apply_postprocessing()
+    /// used by complementation, the result is never forced into a TGBA unless
+    /// asked for: that conversion only succeeds for DBA-recognizable languages.
+    /// The reduction (but not the type conversion requested by --tba/--tgba) is
+    /// skipped with raw=yes or when it is not affordable ('orig' is the input of
+    /// the determinization, used by that heuristic).  Throws if --tba/--tgba is
+    /// requested and no deterministic automaton of that type is produced.
     static spot::twa_graph_ptr postprocess_det(const spot::twa_graph_ptr& det,
                                                const spot::twa_graph_ptr& orig)
     { // {{{
-        if (kofola::has_value("raw", "yes", kofola::OPTIONS.params) ||
-            !kofola::is_post_reduction_suitable(orig)) {
-            return det;
+        const bool want_buchi = ("buchi" == kofola::OPTIONS.output_type);
+        const bool want_tgba = ("tgba" == kofola::OPTIONS.output_type);
+        const bool want_type = want_buchi || want_tgba;
+        const bool reduce = !kofola::has_value("raw", "yes", kofola::OPTIONS.params) &&
+            kofola::is_post_reduction_suitable(orig);
+
+        if (!reduce && !want_type) { return det; }
+
+        // only convert the acceptance, do not reduce
+        spot::option_map opts;
+        if (!reduce) {
+            opts.set("simul", 0);
+            opts.set("ba-simul", 0);
+            opts.set("det-simul", 0);
         }
 
-        spot::postprocessor p;
+        spot::postprocessor p(&opts);
         p.set_pref(spot::postprocessor::Deterministic);
         p.set_level(spot::postprocessor::Low);
-        if ("buchi" == kofola::OPTIONS.output_type) {
+        if (want_buchi) {
             p.set_type(spot::postprocessor::Buchi);
-        } else if ("tgba" == kofola::OPTIONS.output_type) {
+        } else if (want_tgba) {
             p.set_type(spot::postprocessor::GeneralizedBuchi);
         } else {
             p.set_type(spot::postprocessor::Generic);
         }
 
-        return p.run(det);
+        // Postprocessing is an optimization, never a semantic step, so anything
+        // that goes wrong in it leaves the deterministic automaton untouched.
+        // Two things do go wrong in practice:
+        //  - Spot's Deterministic preference is only a preference, so the
+        //    reduction may hand back a nondeterministic automaton (for --tba,
+        //    e.g., when the language is not DBA-recognizable);
+        //  - the reduction may need more than the SPOT_MAX_ACCSETS colours Spot
+        //    can represent, even though the automaton we produced fits.
+        try {
+            auto post = p.run(det);
+            if (spot::is_deterministic(post)) { return post; }
+        }
+        catch (const std::runtime_error&) { }
+
+        if (want_type) {
+            throw std::runtime_error(std::string("no deterministic ") +
+                (want_buchi ? "Büchi" : "generalized Büchi") + " automaton could be "
+                "produced; the language might not be recognizable by one "
+                "(omit --tba/--tgba to get an Emerson-Lei automaton)");
+        }
+
+        return det;
     } // postprocess_det() }}}
 
+    /// is 'e' Spot's (or our) complaint about too many acceptance sets?
+    static bool is_colour_limit_error(const std::runtime_error& e)
+    { // {{{
+        return nullptr != dynamic_cast<const colour_limit_exceeded*>(&e) ||
+            std::string(e.what()).rfind("Too many acceptance sets used", 0) == 0;
+    } // is_colour_limit_error() }}}
+
+    /// Spot's determinization of 'aut', used when the modular construction
+    /// cannot represent its acceptance condition with Spot's colours
+    static spot::twa_graph_ptr spot_determinize(const spot::twa_graph_ptr& aut)
+    { // {{{
+        spot::postprocessor p;
+        p.set_pref(spot::postprocessor::Deterministic);
+        p.set_type(spot::postprocessor::Generic);
+        p.set_level(spot::postprocessor::Low);
+        auto res = p.run(aut);
+        if (!spot::is_deterministic(res)) {
+            throw std::runtime_error("Spot's determinization did not produce a deterministic automaton");
+        }
+        return res;
+    } // spot_determinize() }}}
+
     spot::twa_graph_ptr determinize_tela(const spot::twa_graph_ptr& aut) {
-        if (spot::is_deterministic(aut)) { // nothing to do
-            return aut;
+        if (spot::is_deterministic(aut)) { // nothing to determinize
+            return postprocess_det(aut, aut);
         }
 
         // There is no partial determinization algorithm for a nondeterministic
@@ -611,7 +666,7 @@ namespace kofola
             input = elev.elevatorize();
 
             // limit-determinization may already have made it deterministic
-            if (spot::is_deterministic(input)) { return input; }
+            if (spot::is_deterministic(input)) { return postprocess_det(input, aut); }
         }
 
         auto scc = std::make_shared<spot::scc_info>(input, spot::scc_info_options::ALL);
@@ -645,22 +700,22 @@ namespace kofola
 
         auto partitions = helpers::tnba_complement::create_partitions(*scc, det_options);
 
-        tela_determinize det(input, scc, std::move(partitions));
-        auto res = det.run_new();
-
-        // Postprocessing is an optimization, never a semantic step, so anything
-        // that goes wrong in it leaves the result of the construction untouched.
-        // Two things do go wrong in practice:
-        //  - Spot's Deterministic preference is only a preference, so the
-        //    reduction may hand back a nondeterministic automaton;
-        //  - the reduction may need more than the SPOT_MAX_ACCSETS colours Spot
-        //    can represent, even though the automaton we produced fits.
+        spot::twa_graph_ptr res;
         try {
-            auto post = postprocess_det(res, aut);
-            if (spot::is_deterministic(post)) { return post; }
+            tela_determinize det(input, scc, std::move(partitions));
+            res = det.run_new();
         }
-        catch (const std::runtime_error&) { }
+        catch (const std::runtime_error& e) {
+            if (!is_colour_limit_error(e)) { throw; }
+            // The acceptance condition of the modular construction does not
+            // fit into Spot's colours (see #41); Spot's own determinization
+            // produces a parity condition, which needs far fewer of them.
+            const std::string msg = e.what();
+            std::cerr << "kofola: " << msg.substr(0, msg.find('\n'))
+                      << " (falling back to Spot's determinization)\n";
+            res = spot_determinize(aut);
+        }
 
-        return res;
+        return postprocess_det(res, aut);
     }
 }

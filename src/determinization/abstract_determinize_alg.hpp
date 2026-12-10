@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include <stdexcept>
 #include <memory>
 #include <ostream>
 #include <set>
@@ -16,6 +17,12 @@
 
 
 namespace kofola { // {{{
+
+/// thrown when the modular determinization would need more colours than
+/// Spot can represent (SPOT_MAX_ACCSETS)
+struct colour_limit_exceeded : public std::runtime_error {
+  using std::runtime_error::runtime_error;
+};
 
 /// abstract class for partial determinization algorithms
 ///

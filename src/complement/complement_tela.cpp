@@ -39,34 +39,53 @@ spot::twa_graph_ptr kofola::complement_deterministic(const spot::twa_graph_ptr& 
 	return apply_postprocessing(complete_aut, aut);
 }
 
+/// converts 'aut' to the output type requested by --tba/--tgba (if any)
+/// without trying to reduce it
+spot::twa_graph_ptr kofola::convert_to_output_type(const spot::twa_graph_ptr& aut)
+{
+	const bool want_buchi = ("buchi" == kofola::OPTIONS.output_type);
+	const bool want_tgba = ("tgba" == kofola::OPTIONS.output_type);
+	if ((!want_buchi && !want_tgba) ||
+		(want_buchi && aut->acc().is_buchi()) ||
+		(want_tgba && aut->acc().is_generalized_buchi())) {
+		return aut;
+	}
+
+	spot::option_map opts;   // only convert the acceptance, do not reduce
+	opts.set("simul", 0);
+	opts.set("ba-simul", 0);
+	spot::postprocessor p(&opts);
+	p.set_type(want_buchi ? spot::postprocessor::Buchi : spot::postprocessor::GeneralizedBuchi);
+	p.set_level(spot::postprocessor::Low);
+	return p.run(aut);
+}
+
 spot::twa_graph_ptr kofola::apply_postprocessing(const spot::twa_graph_ptr& aut, const spot::twa_graph_ptr& original_aut)
 {
 	spot::twa_graph_ptr result = aut;
-	
+
 	// postprocessing  TODO: should also consider other options
-	if (!kofola::has_value("raw", "yes", kofola::OPTIONS.params)) {
+	// (for automata with many APs the reduction times out)
+	if (!kofola::has_value("raw", "yes", kofola::OPTIONS.params) &&
+		is_post_reduction_suitable(original_aut)) {
 		spot::postprocessor p_post;
 		if ("buchi" == kofola::OPTIONS.output_type) {
 			p_post.set_type(spot::postprocessor::Buchi);
-		}
-        else if("tgba" == kofola::OPTIONS.output_type) {
-            p_post.set_type(spot::postprocessor::GeneralizedBuchi);
-        } else {
+		} else if ("tgba" == kofola::OPTIONS.output_type) {
+			p_post.set_type(spot::postprocessor::GeneralizedBuchi);
+		} else if (result->num_states() < 2000) {
+			// the default output type: the reduction works on TGBA
+			p_post.set_type(spot::postprocessor::GeneralizedBuchi);
+		} else {
 			p_post.set_type(spot::postprocessor::Generic);
 		}
+		p_post.set_level(spot::postprocessor::Low);
 
-		// for automata with many APs the reduction timeoutes
-		if(is_post_reduction_suitable(original_aut)) {
-			if(result->num_states() < 2000) {
-				p_post.set_type(spot::postprocessor::GeneralizedBuchi);
-			} 
-			p_post.set_level(spot::postprocessor::Low);
-			
-			result = p_post.run(result);
-		}
+		result = p_post.run(result);
 	}
 
-	return result;
+	// --tba/--tgba have to be honoured even if the reduction was skipped
+	return convert_to_output_type(result);
 }
 
 spot::twa_graph_ptr kofola::complement_tela(const spot::twa_graph_ptr& aut)
@@ -162,7 +181,7 @@ spot::twa_graph_ptr kofola::complement_tela(const spot::twa_graph_ptr& aut)
 				aut_queue.push(result);
 			}
 
-			return aut_queue.top();
+			return convert_to_output_type(aut_queue.top());
 		} else {
 			assert(false);
 		}
