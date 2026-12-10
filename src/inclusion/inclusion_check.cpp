@@ -61,16 +61,16 @@ namespace kofola {
 
         DEBUG_PRINT_LN("selecting algorithms");
         // creates a vector of algorithms, for every SCC of aut one
-        aut_B_compl_.select_algorithms();
+        aut_B_compl_->select_algorithms();
         DEBUG_PRINT_LN("algorithms selected");
 
         if(kofola::OPTIONS.params.count("dir_sim") != 0 && kofola::OPTIONS.params["dir_sim"] == "yes")
-            compute_simulation(aut_A_, aut_B_compl_.get_aut());
+            compute_simulation(aut_A_, aut_B_compl_->get_aut());
 
         // store initial uberstates
-        auto init_vec{aut_B_compl_.get_initial_uberstates()};
+        auto init_vec{aut_B_compl_->get_initial_uberstates()};
         for (unsigned state: init_vec) {
-            auto uberstate = aut_B_compl_.num_to_uberstate(state);
+            auto uberstate = aut_B_compl_->num_to_uberstate(state);
             auto B_reach_set = uberstate.get_reach_set();
             std::set<unsigned> A_B_intersect;
 
@@ -92,9 +92,9 @@ namespace kofola {
         // (the sink of the complement is accepting; marking its edges with
         // all Inf colours of the complement would not satisfy conditions
         // containing Fin or several sets per partition)
-        infs_from_compl_ = (aut_B_compl_.set_acc_cond());
-        first_col_to_use_ = aut_B_compl_.get_num_colours();
-        acc_cond_ = aut_B_compl_.get_final_acc_code();
+        infs_from_compl_ = (aut_B_compl_->set_acc_cond());
+        first_col_to_use_ = aut_B_compl_->get_num_colours();
+        acc_cond_ = aut_B_compl_->get_final_acc_code();
         acc_cond_ |= spot::acc_cond::acc_code::inf({helpers::tnba_complement::get_sink_colour()});
         acc_cond_ &= spot::acc_cond::acc_code::inf({first_col_to_use_});
 
@@ -137,7 +137,7 @@ namespace kofola {
         return res;
     }
 
-    helpers::tnba_complement inclusion_check::init_compl_aut_b(const spot::twa_graph_ptr &aut_B) {
+    std::unique_ptr<helpers::tnba_complement> inclusion_check::init_compl_aut_b(const spot::twa_graph_ptr &aut_B) {
         // The inclusion check needs the acceptance condition of the complement
         // before exploring it; the determinization-based (Safra) algorithm
         // only knows its colours after the exploration.
@@ -171,8 +171,7 @@ namespace kofola {
     // Using a different automaton here (e.g., the un-preprocessed aut_B)
     // leads to mismatched state indices and scc_of() returning (unsigned)-1.
     spot::scc_info si_B(aut_to_compl, spot::scc_info_options::ALL);
-    helpers::tnba_complement comp(aut_to_compl, si_B);
-        return comp;
+    return std::make_unique<helpers::tnba_complement>(aut_to_compl, si_B);
     }
 
     spot::twa_graph_ptr inclusion_check::aut_union(const spot::const_twa_graph_ptr &aut_A, const spot::twa_graph_ptr &aut_B) {
@@ -349,18 +348,18 @@ namespace kofola {
         auto casted_a = dynamic_cast<inclusion_mstate*>(a.get());
 
         std::cout << casted_a->acc_ << "\n";
-        std::cout << casted_a->state_.first << ", " << std::to_string(aut_B_compl_.num_to_uberstate(casted_a->state_.second));
+        std::cout << casted_a->state_.first << ", " << std::to_string(aut_B_compl_->num_to_uberstate(casted_a->state_.second));
         std::cout << std::endl << "==================" << std::endl; 
     }
 
     bool inclusion_check::subsum_less_early(const std::shared_ptr<inclusion_mstate>& a, const std::shared_ptr<inclusion_mstate>& b) {
         // between states of A only identity
-        return (a->state_.first == b->state_.first && aut_B_compl_.subsum_less_early(a->state_.second, b->state_.second));
+        return (a->state_.first == b->state_.first && aut_B_compl_->subsum_less_early(a->state_.second, b->state_.second));
     }
 
     bool inclusion_check::subsum_less_early_plus(const std::shared_ptr<inclusion_mstate>& a, const std::shared_ptr<inclusion_mstate>& b) {
         // between states of A only identity
-        return (a->state_.first == b->state_.first && aut_B_compl_.subsum_less_early_plus(a->state_.second, b->state_.second));
+        return (a->state_.first == b->state_.first && aut_B_compl_->subsum_less_early_plus(a->state_.second, b->state_.second));
     }
 
     helpers::tnba_complement::vec_state_taggedcol inclusion_check::get_successors_compl(unsigned compl_state, const bdd& letter) {
@@ -380,8 +379,8 @@ namespace kofola {
         }
         // if not computed yet, compute
         if(succs_B.empty()) {
-            const helpers::tnba_complement::uberstate &us_B = aut_B_compl_.num_to_uberstate(compl_state);
-            succs_B = aut_B_compl_.get_succ_uberstates(us_B, letter);
+            const helpers::tnba_complement::uberstate &us_B = aut_B_compl_->num_to_uberstate(compl_state);
+            succs_B = aut_B_compl_->get_succ_uberstates(us_B, letter);
             compl_state_storage_[compl_state].emplace_back(std::pair(succs_B, letter));
         }
         return succs_B;
@@ -396,7 +395,7 @@ namespace kofola {
         // extract A state and compl.B state from intersection macrostate to compute successors
         unsigned state_of_A = casted_src->state_.first;
         unsigned compl_state = casted_src->state_.second;
-        auto [support_compl, compat_compl] = aut_B_compl_.uberstate_support(compl_state);
+        auto [support_compl, compat_compl] = aut_B_compl_->uberstate_support(compl_state);
 
         for(const auto& t : this->aut_A_->out(state_of_A)) {
             bdd all = t.cond;
@@ -415,15 +414,15 @@ namespace kofola {
                 if(letter == bddfalse) {
                     all = bddfalse;
                 }
-                if(letter == bddfalse && !aut_B_compl_.get_is_sink_created()) {
-                    aut_B_compl_.handle_sink_state();
+                if(letter == bddfalse && !aut_B_compl_->get_is_sink_created()) {
+                    aut_B_compl_->handle_sink_state();
                 }
 
-                if((!aut_B_compl_.get_is_sink_created() || compl_state != aut_B_compl_.get_sink_state()) && letter != bddfalse) {
+                if((!aut_B_compl_->get_is_sink_created() || compl_state != aut_B_compl_->get_sink_state()) && letter != bddfalse) {
                     succs_B = get_successors_compl(compl_state, letter);
                 }
                 else {
-                    succs_B.push_back({aut_B_compl_.get_sink_state(), {}});
+                    succs_B.push_back({aut_B_compl_->get_sink_state(), {}});
                 }
                 if(!succs_B.empty()) {
                     cartesian_prod = get_cartesian_prod(succs_A, succs_B, t.cond, static_cast<bool>(t.acc));
@@ -444,8 +443,8 @@ namespace kofola {
         // COMPUTATION OF COLORS IS TAKEN FROM complement_sync.cpp might be better to create method in the complement_sync class
 
         // TODO the following two lines should not be called everytime this function is called !!!!
-        auto vec_acc_cond = aut_B_compl_.get_vec_acc_cond();
-        auto part_col_offset = aut_B_compl_.get_part_col_offset();
+        auto vec_acc_cond = aut_B_compl_->get_vec_acc_cond();
+        auto part_col_offset = aut_B_compl_->get_part_col_offset();
 
         for (const auto &state_A: states_A) {
             for (const auto &state_cols: states_B) {
@@ -454,7 +453,7 @@ namespace kofola {
                 std::set<unsigned> new_cols;
                 bool is_sink = false;
 
-                if(aut_B_compl_.get_is_sink_created() && state_B == aut_B_compl_.get_sink_state()){
+                if(aut_B_compl_->get_is_sink_created() && state_B == aut_B_compl_->get_sink_state()){
                     new_cols = {helpers::tnba_complement::get_sink_colour()};
                     is_sink = true;
                 }
@@ -474,7 +473,7 @@ namespace kofola {
                     //    new_cols.insert(part_col_offset.at(part_index) + max_col);
                     //}
                     //else { // standard transition
-                    unsigned shift = aut_B_compl_.get_alg_vec_mincolour_at_i(
+                    unsigned shift = aut_B_compl_->get_alg_vec_mincolour_at_i(
                             part_index); // how much to decrement the colour
                     new_cols.insert(part_col_offset.at(part_index) + colour - shift);
                     //}
@@ -482,7 +481,7 @@ namespace kofola {
 
                 std::set<unsigned> A_B_intersect;
                 if(!is_sink) {
-                    auto uberstate = aut_B_compl_.num_to_uberstate(state_B);
+                    auto uberstate = aut_B_compl_->num_to_uberstate(state_B);
                     auto B_reach_set = uberstate.get_reach_set(); // (H,(C,S,B),...) -- B_reach_set is H
                     if(dir_simul_.count(state_A)) {
                         set_intersection(dir_simul_[state_A].begin(), dir_simul_[state_A].end(), B_reach_set.begin(), B_reach_set.end(),

@@ -11,6 +11,7 @@
 #pragma once
 
 // kofola
+#include <memory>
 #include "../util/helpers.hpp"
 #include "../complement/complement_sync.hpp"
 
@@ -95,7 +96,8 @@ namespace kofola {
         spot::twa_graph_ptr aut_A_;
         std::vector<bdd> support_;
         std::vector<bdd> compat_;
-        helpers::tnba_complement aut_B_compl_;
+        // held by pointer: tnba_complement must not be copied or moved
+        std::unique_ptr<helpers::tnba_complement> aut_B_compl_;
         /// acc_cond that should be satisfied for inclusion to not hold
         spot::acc_cond::acc_code acc_cond_;
         /// acc mark for aut_A
@@ -124,7 +126,7 @@ namespace kofola {
         spot::twa_graph_ptr init_aut_A(const spot::twa_graph_ptr &aut_A);
 
         /// to obtain cola::tnba_complement instance in the constructor and preprocess if required
-        helpers::tnba_complement init_compl_aut_b(const spot::twa_graph_ptr &aut_B);
+        std::unique_ptr<helpers::tnba_complement> init_compl_aut_b(const spot::twa_graph_ptr &aut_B);
 
         /// returns union of aut_A and aut_B for the purpose of simulations, firstly states from aut_A are inserted, then states 
         /// frin aut_B and finally, initial state of union automaton with transitions to initial state of aut_A and aut_B respectively

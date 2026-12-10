@@ -78,7 +78,7 @@ struct cmpl_info
   PartitionToSCCMap part_to_scc_map_;
 
   /// maps SCCs to sets of their predecessors
-  const SCCToSCCSetMap& scc_to_pred_sccs_map_;
+  const SCCToSCCSetMap scc_to_pred_sccs_map_;   // by value: callers pass a temporary
 
   /// Partitions to acceptance condition relevant for the partition
   const PartitionToAccMap part_to_acc_map_;
