@@ -194,7 +194,9 @@ mstate_col_set complement_subs_tuple::upper_succ(
                         acc_states.insert(succ);
                         non_acc_states.erase(succ);
                     }
-                    else {
+                    else if (!acc_states.count(succ)) {
+                        // an accepting edge from another state of the
+                        // component wins, whatever the order (#48)
                         non_acc_states.insert(succ);
                     }
                 }
@@ -315,7 +317,9 @@ mstate_col_set complement_subs_tuple::lower_succ(
                         acc_states.insert(succ);
                         non_acc_states.erase(succ);
                     }
-                    else {
+                    else if (!acc_states.count(succ)) {
+                        // an accepting edge from another state of the
+                        // component wins, whatever the order (#48)
                         non_acc_states.insert(succ);
                     }
                 }
