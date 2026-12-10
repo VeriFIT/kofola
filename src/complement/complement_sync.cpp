@@ -629,13 +629,15 @@ namespace helpers {
             const kofola::abstract_complement_alg::mstate *ms = prev_part_macro[i].get();
             mstate_col_set mcs;
 
-            // for shared breakpoint we need to propagete the breakpoint to each partial macrostate
             if (alg_vec_[i]->use_shared_breakpoint()) {
+                // for shared breakpoint we need to propagate the breakpoint to
+                // each partial macrostate; `ms` is stored in a key of
+                // uberstate_to_num_map_ (its breakpoint takes part in the
+                // comparison), so it has to be restored right after the call,
+                // before any early return
                 const_cast<mstate *>(ms)->set_breakpoint(sh_break);
-            }
-
-            if (alg_vec_[i]->use_shared_breakpoint()) {
                 mcs = alg_vec_[i]->get_succ_active(all_succ, ms, symbol, sh_break.empty());
+                const_cast<mstate *>(ms)->clear_breakpoint();
             } else if (active_index == static_cast<int>(i) || !alg_vec_[i]->use_round_robin()) {
                 mcs = alg_vec_[i]->get_succ_active(all_succ, ms, symbol);
             } else {
@@ -644,10 +646,6 @@ namespace helpers {
 
             if (mcs.empty()) { // one empty set of successor macrostates
                 return {};
-            }
-
-            if (alg_vec_[i]->use_shared_breakpoint()) {
-                const_cast<mstate *>(ms)->clear_breakpoint();
             }
 
             // tagged colours
@@ -666,6 +664,18 @@ namespace helpers {
         DEBUG_PRINT_LN("generated partial macrostates + colours: " +
                        std::to_string(succ_part_macro_col));
 
+        // The same partial macrostate object can occur in several tuples of the
+        // Cartesian product, so read (and clear) the shared breakpoints once here
+        // instead of in the loop over the product.
+        std::map<const mstate*, std::set<unsigned>> saved_breakpoints;
+        for (size_t i = 0; i < succ_part_macro_col.size(); ++i) {
+            if (!alg_vec_[i]->use_shared_breakpoint()) { continue; }
+            for (auto &ms_col : succ_part_macro_col[i]) {
+                auto it_bool = saved_breakpoints.emplace(ms_col.first.get(), ms_col.first->get_breakpoint());
+                if (it_bool.second) { ms_col.first->clear_breakpoint(); }
+            }
+        }
+
         // compute the Cartesian product of the partial macrostates (+ colours)
         std::vector<std::vector<mstate_taggedcol>> cp =
                 compute_cartesian_prod(succ_part_macro_col);
@@ -680,10 +690,8 @@ namespace helpers {
             assert(alg_vec_.size() == vec.size());
             for (size_t i = 0; i < vec.size(); i++) {
                 if (alg_vec_[i]->use_shared_breakpoint()) {
-                    const std::set<unsigned> &vb = vec[i].first->get_breakpoint();
+                    const std::set<unsigned> &vb = saved_breakpoints.at(vec[i].first.get());
                     breakpoint.insert(vb.begin(), vb.end());
-                    vec[i].first->clear_breakpoint();
-                    assert(vec[i].first->get_breakpoint().size() == 0);
 
                     // We generate colors only if we go from the macrostate with empty shared breakpoint
                     if (sh_break.empty()) {
@@ -759,6 +767,17 @@ namespace helpers {
 
         DEBUG_PRINT_LN("obtained vector of sets of partial macrostates: " + std::to_string(vec_mstate_sets));
 
+        // the same partial macrostate object can occur in several tuples of the
+        // Cartesian product, so read (and clear) the shared breakpoints once here
+        std::map<const kofola::abstract_complement_alg::mstate*, std::set<unsigned>> saved_breakpoints;
+        for (size_t i = 0; i < vec_mstate_sets.size(); ++i) {
+            if (!alg_vec_[i]->use_shared_breakpoint()) { continue; }
+            for (auto &ms : vec_mstate_sets[i]) {
+                auto it_bool = saved_breakpoints.emplace(ms.get(), ms->get_breakpoint());
+                if (it_bool.second) { ms->clear_breakpoint(); }
+            }
+        }
+
         // compute the cartesian product from the vector of sets of macrostates
         std::vector<vec_macrostates> cp = compute_cartesian_prod(vec_mstate_sets);
 
@@ -770,9 +789,8 @@ namespace helpers {
             std::set<unsigned> sh_break;
             for (size_t i = 0; i < vec.size(); i++) {
                 if (alg_vec_[i]->use_shared_breakpoint()) {
-                    const std::set<unsigned> &vb = vec[i]->get_breakpoint();
+                    const std::set<unsigned> &vb = saved_breakpoints.at(vec[i].get());
                     sh_break.insert(vb.begin(), vb.end());
-                    vec[i]->clear_breakpoint();
                 }
             }
 
