@@ -1496,7 +1496,9 @@ namespace helpers {
 
                 part_col_offset_[i] = rr_colour;
             } else {
-                used_infs_.insert(i+1);
+                for (unsigned c = 0; c < cond.num_sets(); ++c) {
+                    used_infs_.insert(num_colours_ + c);  // the colours actually used
+                }
                 cond_code <<= num_colours_;
                 alg_acc_code &= cond_code;
                 part_col_offset_[i] = num_colours_;
