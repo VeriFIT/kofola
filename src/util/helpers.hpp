@@ -241,6 +241,15 @@ namespace kofola
 		return it != container.end() && it->second == value;
 	}
 
+  /// true iff the result should not be reduced by Spot's postprocessor:
+  /// raw=yes, or show-macrostate-labels=yes (the postprocessor drops the
+  /// state names)
+  inline bool skip_reduction(const string_to_string_dict& params)
+  {
+    return has_value("raw", "yes", params) ||
+      has_value("show-macrostate-labels", "yes", params);
+  }
+
   /// the keys of --params that kofola reads
   extern const std::set<std::string> KNOWN_PARAMS;
 
