@@ -6,6 +6,9 @@
 #include <vector>
 
 #include "../utils/test_utils.hpp"
+#include "complement/complement_sync.hpp"
+#include <spot/twa/twagraph.hh>
+#include <spot/twaalgos/sccinfo.hh>
 
 namespace {
 using params_t = std::vector<std::pair<std::string, std::string>>;
@@ -72,4 +75,24 @@ TEST_CASE("IADACs determinization with runs jumping from a multi-run SCC", "[cra
         CHECK(test_utils::test_determinize_equivalence(aut) ==
               test_utils::determinize_check::passed);
     });
+}
+
+TEST_CASE("create_scc_to_pred_sccs_map indexes the reachability by state", "[regression]") {
+    // #54: reach_vec was indexed by the SCC index instead of the state
+    auto aut = spot::make_twa_graph(spot::make_bdd_dict());
+    aut->set_buchi();
+    aut->new_states(3);   // 0 -> 1 -> 2, each with a self-loop
+    aut->set_init_state(0);
+    for (unsigned s = 0; s < 3; ++s) {
+        aut->new_edge(s, s, bddtrue, {0});
+        if (s < 2) { aut->new_edge(s, s + 1, bddtrue); }
+    }
+    spot::scc_info si(aut, spot::scc_info_options::ALL);
+    kofola::ReachableVector reach = {{0, 1, 2}, {1, 2}, {2}};
+
+    auto pred = helpers::tnba_complement::create_scc_to_pred_sccs_map(si, reach);
+    const unsigned c0 = si.scc_of(0), c1 = si.scc_of(1), c2 = si.scc_of(2);
+    CHECK(pred.at(c0) == std::set<unsigned>{c0});
+    CHECK(pred.at(c1) == std::set<unsigned>{c0, c1});
+    CHECK(pred.at(c2) == std::set<unsigned>{c0, c1, c2});
 }
