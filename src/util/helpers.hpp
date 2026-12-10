@@ -15,6 +15,7 @@
 
 #pragma once
 
+#include <stdexcept>
 #include <set>
 #include <map>
 #include <vector>
@@ -239,6 +240,22 @@ namespace kofola
 		auto it = container.find(elem);
 		return it != container.end() && it->second == value;
 	}
+
+  /// throws std::runtime_error if the value of the nac-alg parameter is not
+  /// one of the supported ones (subs_tup, safra)
+  inline void check_nac_alg(const string_to_string_dict& params)
+  {
+    auto it = params.find("nac-alg");
+    if (it == params.end() || it->second == "subs_tup" || it->second == "safra") {
+      return;
+    }
+    if (it->second == "rank") {
+      throw std::runtime_error("nac-alg=rank is currently not available "
+        "(supported values: subs_tup, safra)");
+    }
+    throw std::runtime_error("unknown value of nac-alg: '" + it->second +
+      "' (supported values: subs_tup, safra)");
+  }
 
 
   /// computes the difference of two sets

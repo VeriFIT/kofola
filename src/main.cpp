@@ -322,6 +322,13 @@ int main(int argc, char *argv[])
 	// (May be internally turned off for very large automata in the construction code.)
 	if(options.operation != "inclusion" && kofola::OPTIONS.params.count("sim-ms-prune") == 0) kofola::OPTIONS.params["sim-ms-prune"] = "yes";
 
+	try {
+		kofola::check_nac_alg(kofola::OPTIONS.params);
+	} catch (const std::runtime_error& ex) {
+		std::cerr << "Error: " << ex.what() << "\n";
+		return EXIT_FAILURE;
+	}
+
 	DEBUG_PRINT_LN("filenames: " + std::to_string(options.filenames));
 	DEBUG_PRINT_LN("operation: " + std::to_string(options.operation));
 	DEBUG_PRINT_LN("params: " + std::to_string(options.params));
