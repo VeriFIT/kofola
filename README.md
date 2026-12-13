@@ -114,6 +114,7 @@ The complementation and the inclusion checking might be adjusted by the followin
 | `post` | `multi`,`gba`  | Final reduction of a complement with the default (TELA) output: `multi` (default) runs Spot's postprocessor for generalized Büchi, generic and parity outputs and keeps the smallest (states, then acceptance sets); `gba` is the old behaviour (generalized Büchi only). With `--tba`/`--tgba`, Spot's `Low` and (below 500 states) `High` levels are tried |
 | `post_level` | `low`,`high`  | Also try Spot's `High` level in the `post=multi` portfolio (on results with fewer than 500 states) |
 | `post_parity` | `yes`,`no`  | Include the parity candidate in the `post=multi` portfolio (default `yes`) |
+| `det_portfolio` | `yes`,`no` | `--det` postprocessing: keep the smallest deterministic result of Spot's `Low` and `High` levels and (for the default output) ACD-to-parity + simulation (default `yes`); `no` runs only the `Low` pass |
 
 ## Testing
 
