@@ -15,6 +15,10 @@
 
 // kofola
 #include <algorithm>
+#include <stdexcept>
+#include <vector>
+#include <utility>
+#include <string>
 #include <iostream>
 #include <map>
 #include <spot/twaalgos/cleanacc.hh>
@@ -259,32 +263,82 @@ spot::twa_graph_ptr kofola::convert_to_output_type(const spot::twa_graph_ptr& au
 	return result;
 }
 
+namespace {
+/// runs Spot's postprocessor of the given type and level on a copy of 'aut'
+/// (the postprocessor may modify its argument)
+spot::twa_graph_ptr run_post_copy(const spot::twa_graph_ptr& aut,
+                                  spot::postprocessor::output_type type,
+                                  spot::postprocessor::optimization_level level)
+{
+	spot::postprocessor p;
+	p.set_type(type);
+	p.set_pref(spot::postprocessor::Small);
+	p.set_level(level);
+	return p.run(spot::make_twa_graph(aut, spot::twa::prop_set::all()));
+}
+
+/// the smaller of two automata by (states, acceptance sets); 'a' on ties
+const spot::twa_graph_ptr& smaller(const spot::twa_graph_ptr& a, const spot::twa_graph_ptr& b)
+{
+	return (std::make_pair(b->num_states(), b->num_sets()) <
+	        std::make_pair(a->num_states(), a->num_sets())) ? b : a;
+}
+}
+
 spot::twa_graph_ptr kofola::apply_postprocessing(const spot::twa_graph_ptr& aut, const spot::twa_graph_ptr& original_aut)
 {
-	spot::twa_graph_ptr result = aut;
-
-	// postprocessing  TODO: should also consider other options
-	// (for automata with many APs the reduction times out)
-	if (!kofola::skip_reduction(kofola::OPTIONS.params) &&
-		is_post_reduction_suitable(original_aut)) {
-		spot::postprocessor p_post;
-		if ("buchi" == kofola::OPTIONS.output_type) {
-			p_post.set_type(spot::postprocessor::Buchi);
-		} else if ("tgba" == kofola::OPTIONS.output_type) {
-			p_post.set_type(spot::postprocessor::GeneralizedBuchi);
-		} else if (result->num_states() < 2000) {
-			// the default output type: the reduction works on TGBA
-			p_post.set_type(spot::postprocessor::GeneralizedBuchi);
-		} else {
-			p_post.set_type(spot::postprocessor::Generic);
-		}
-		p_post.set_level(spot::postprocessor::Low);
-
-		result = p_post.run(result);
+	// no reduction with raw=yes / show-macrostate-labels=yes, and for
+	// automata with many APs (the reduction times out); --tba/--tgba are
+	// still honoured
+	if (kofola::skip_reduction(kofola::OPTIONS.params) ||
+		!is_post_reduction_suitable(original_aut)) {
+		return convert_to_output_type(aut);
 	}
 
-	// --tba/--tgba have to be honoured even if the reduction was skipped
-	return convert_to_output_type(result);
+	const std::string& out_type = kofola::OPTIONS.output_type;
+	using pp = spot::postprocessor;
+
+	// --tba/--tgba: Low, and on small automata also High (which is not always
+	// smaller), keeping the smaller one
+	if ("buchi" == out_type || "tgba" == out_type) {
+		auto type = ("buchi" == out_type) ? pp::Buchi : pp::GeneralizedBuchi;
+		auto best = run_post_copy(aut, type, pp::Low);
+		if (aut->num_states() < 500) {
+			best = smaller(best, run_post_copy(aut, type, pp::High));
+		}
+		return convert_to_output_type(best);
+	}
+
+	// legacy behaviour (post=gba): GBA below 2000 states, Generic above
+	if (kofola::has_value("post", "gba", kofola::OPTIONS.params)) {
+		return run_post_copy(aut, (aut->num_states() < 2000) ? pp::GeneralizedBuchi : pp::Generic,
+		                     pp::Low);
+	}
+
+	// large automata: a single cheap pass
+	if (aut->num_states() >= 2000) {
+		return run_post_copy(aut, pp::Generic, pp::Low);
+	}
+
+	// the default (Emerson-Lei) output: a portfolio of Spot's postprocessings,
+	// keeping the smallest result by (states, acceptance sets), GBA on ties
+	std::vector<pp::optimization_level> levels = {pp::Low};
+	if (kofola::has_value("post_level", "high", kofola::OPTIONS.params) && aut->num_states() < 500) {
+		levels.push_back(pp::High);
+	}
+	spot::twa_graph_ptr best = nullptr;
+	for (auto level : levels) {
+		auto gba = run_post_copy(aut, pp::GeneralizedBuchi, level);
+		best = best ? smaller(best, gba) : gba;
+		best = smaller(best, run_post_copy(aut, pp::Generic, level));
+		if (aut->acc().uses_fin_acceptance() && aut->num_states() <= 4096 &&
+			!kofola::has_value("post_parity", "no", kofola::OPTIONS.params)) {
+			try {
+				best = smaller(best, run_post_copy(aut, pp::Parity, level));
+			} catch (const std::runtime_error&) { /* skip the candidate */ }
+		}
+	}
+	return best;
 }
 
 spot::twa_graph_ptr kofola::complement_tela(const spot::twa_graph_ptr& aut)

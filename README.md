@@ -111,6 +111,9 @@ The complementation and the inclusion checking might be adjusted by the followin
 | `sd_ind_or_opt` | `yes`,`no`  | Enable Fin-reorganization optimization in the inductive TELA procedure (assumes `tela_det_alg=inductive`) |
 | `raw` | `yes`,`no`  | Skip the final reduction of the result by Spot (the conversion to the type requested by `--tba`/`--tgba` is still done) |
 | `show-macrostate-labels` | `yes`,`no`  | Name the states of the result by their macrostates (`--complement`, `--det`). Implies `raw=yes`. The labels are kept through a `--tba`/`--tgba` conversion when every resulting state can be mapped back to its macrostate (the conversion keeps, renumbers or removes useless states, or degeneralizes); otherwise kofola warns that they are dropped. Deterministic inputs have no macrostates and are not labelled. |
+| `post` | `multi`,`gba`  | Final reduction of a complement with the default (TELA) output: `multi` (default) runs Spot's postprocessor for generalized Büchi, generic and parity outputs and keeps the smallest (states, then acceptance sets); `gba` is the old behaviour (generalized Büchi only). With `--tba`/`--tgba`, Spot's `Low` and (below 500 states) `High` levels are tried |
+| `post_level` | `low`,`high`  | Also try Spot's `High` level in the `post=multi` portfolio (on results with fewer than 500 states) |
+| `post_parity` | `yes`,`no`  | Include the parity candidate in the `post=multi` portfolio (default `yes`) |
 
 ## Testing
 

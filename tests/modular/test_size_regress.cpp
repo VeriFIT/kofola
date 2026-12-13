@@ -90,3 +90,37 @@ TEST_CASE("subs_tup puts every state into at most one component", "[size][regres
     }
     CHECK(tuples > 0);
 }
+
+namespace {
+// complements 'aut' with the default reduction and the given parameters
+spot::twa_graph_ptr complement_with(const spot::twa_graph_ptr& aut,
+                                    const kofola::string_to_string_dict& extra = {},
+                                    const std::string& output_type = "tela") {
+    struct options_guard {
+        kofola::options saved = kofola::OPTIONS;
+        ~options_guard() { kofola::OPTIONS = saved; }
+    } guard;
+    kofola::OPTIONS.operation = "complement";
+    kofola::OPTIONS.output_type = output_type;
+    kofola::OPTIONS.params["merge_iwa"] = "yes";
+    kofola::OPTIONS.params["merge_det"] = "yes";
+    kofola::OPTIONS.params["sim-ms-prune"] = "yes";
+    for (const auto& [k, v] : extra) { kofola::OPTIONS.params[k] = v; }
+    auto res = kofola::complement_tela(aut);
+    CHECK(test_utils::test_complement_equivalence(aut, false));
+    return res;
+}
+}
+
+TEST_CASE("the complement postprocessing keeps the smallest candidate", "[size]") {
+    auto aut = test_utils::load_automaton_from_file(dir + "post_portfolio.hoa");
+    REQUIRE(aut != nullptr);
+    auto legacy = complement_with(aut, {{"post", "gba"}});
+    auto portfolio = complement_with(aut);
+    CHECK(legacy->num_states() == 7);
+    CHECK(portfolio->num_states() == 4);
+
+    // --tba/--tgba still produce the requested type
+    CHECK(complement_with(aut, {}, "buchi")->acc().is_buchi());
+    CHECK(complement_with(aut, {}, "tgba")->acc().is_generalized_buchi());
+}
