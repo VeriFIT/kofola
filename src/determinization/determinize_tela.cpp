@@ -12,7 +12,11 @@
 
 #include <spot/twaalgos/hoa.hh>
 #include <spot/twaalgos/isdet.hh>
+#include <utility>
 #include <spot/twaalgos/postproc.hh>
+#include <spot/twaalgos/zlktree.hh>
+#include <spot/twaalgos/parity.hh>
+#include <spot/twaalgos/simulation.hh>
 
 namespace kofola
 {
@@ -595,7 +599,9 @@ namespace kofola
         //    e.g., when the language is not DBA-recognizable);
         //  - the reduction may need more than the SPOT_MAX_ACCSETS colours Spot
         //    can represent, even though the automaton we produced fits.
-        auto postprocess = [&](bool simulations) -> spot::twa_graph_ptr {
+        auto postprocess = [&](bool simulations,
+                               spot::postprocessor::optimization_level level)
+                -> spot::twa_graph_ptr {
             spot::option_map opts;
             if (!simulations) {
                 opts.set("simul", 0);
@@ -605,7 +611,7 @@ namespace kofola
 
             spot::postprocessor p(&opts);
             p.set_pref(spot::postprocessor::Deterministic);
-            p.set_level(spot::postprocessor::Low);
+            p.set_level(level);
             if (want_buchi) {
                 p.set_type(spot::postprocessor::Buchi);
             } else if (want_tgba) {
@@ -622,9 +628,44 @@ namespace kofola
             return nullptr;
         };
 
-        if (auto post = postprocess(reduce)) {
-            kofola::warn_if_labels_dropped(det, post);
-            return post;
+        // Among the deterministic candidates, the smallest one (by states, then
+        // colours) is kept.
+        spot::twa_graph_ptr best = nullptr;
+        auto consider = [&](const spot::twa_graph_ptr& cand) {
+            if (!cand || !spot::is_deterministic(cand)) { return; }
+            if (!best ||
+                std::make_pair(cand->num_states(), cand->num_sets()) <
+                std::make_pair(best->num_states(), best->num_sets())) {
+                best = cand;
+            }
+        };
+
+        // (a) Spot's Low level (the only candidate without a reduction, or
+        //     with det_portfolio=no)
+        consider(postprocess(reduce, spot::postprocessor::Low));
+
+        if (reduce && !kofola::has_value("det_portfolio", "no", kofola::OPTIONS.params)) {
+            // (b) Spot's High level (includes WDBA minimization)
+            spot::twa_graph_ptr high = postprocess(true, spot::postprocessor::High);
+            consider(high);
+
+            // (c) ACD to parity + simulation, only for the Emerson-Lei output
+            //     (parity is one) and only when affordable
+            if (!want_type && high && high->num_states() <= 4096) {
+                try {
+                    spot::twa_graph_ptr r = spot::acd_transform(high);
+                    r = spot::reduce_parity(r);
+                    r = spot::reduce_direct_sim(r);
+                    r = spot::reduce_parity(r);
+                    consider(r);
+                }
+                catch (const std::runtime_error&) { }
+            }
+        }
+
+        if (best) {
+            kofola::warn_if_labels_dropped(det, best);
+            return best;
         }
 
         if (want_type) {
@@ -635,7 +676,7 @@ namespace kofola
             // over raw=yes and the size heuristic, so retry with them - only
             // now, as they may be expensive.
             if (!reduce) {
-                if (auto post = postprocess(true)) {
+                if (auto post = postprocess(true, spot::postprocessor::Low)) {
                     kofola::warn_if_labels_dropped(det, post);
                     return post;
                 }

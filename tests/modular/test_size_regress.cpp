@@ -124,3 +124,36 @@ TEST_CASE("the complement postprocessing keeps the smallest candidate", "[size]"
     CHECK(complement_with(aut, {}, "buchi")->acc().is_buchi());
     CHECK(complement_with(aut, {}, "tgba")->acc().is_generalized_buchi());
 }
+
+#include <spot/twaalgos/isdet.hh>
+#include "determinization/determinize_tela.hpp"
+
+namespace {
+spot::twa_graph_ptr determinize_with(const spot::twa_graph_ptr& aut,
+                                     const kofola::string_to_string_dict& extra = {}) {
+    struct options_guard {
+        kofola::options saved = kofola::OPTIONS;
+        ~options_guard() { kofola::OPTIONS = saved; }
+    } guard;
+    kofola::OPTIONS.operation = "determinize";
+    kofola::OPTIONS.output_type = "tela";
+    kofola::OPTIONS.params["merge_iwa"] = "yes";
+    kofola::OPTIONS.params["merge_det"] = "no";
+    kofola::OPTIONS.params["sim-ms-prune"] = "yes";
+    for (const auto& [k, v] : extra) { kofola::OPTIONS.params[k] = v; }
+    auto res = kofola::determinize_tela(aut);
+    CHECK(spot::is_deterministic(res));
+    CHECK(test_utils::test_determinize_equivalence(aut) ==
+          test_utils::determinize_check::passed);
+    return res;
+}
+}
+
+TEST_CASE("the determinization postprocessing keeps the smallest candidate", "[size][determinize]") {
+    auto aut = test_utils::load_automaton_from_file(dir + "det_portfolio.hoa");
+    REQUIRE(aut != nullptr);
+    auto low_only = determinize_with(aut, {{"det_portfolio", "no"}});
+    auto portfolio = determinize_with(aut);
+    CHECK(low_only->num_states() == 10);
+    CHECK(portfolio->num_states() == 6);
+}
