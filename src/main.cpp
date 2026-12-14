@@ -141,45 +141,7 @@ void print_version_long()
 }
 
 
-/// parse string with parameters of the form "key=value;flag;..."
-kofola::string_to_string_dict parse_params(const std::string& str)
-{ // {{{
-	DEBUG_PRINT_LN("parameter string: " + str);
 
-	kofola::string_to_string_dict res;
-	std::string tmp_str = kofola::str_trim(str);
-	while (!tmp_str.empty()) {
-		auto delim_pos = tmp_str.find(";");
-		std::string one_param = kofola::str_trim(tmp_str.substr(0, delim_pos));
-		if (std::string::npos == delim_pos) {
-			tmp_str = "";
-		} else {
-			tmp_str = kofola::str_trim(tmp_str.substr(delim_pos + 1));
-		}
-
-		DEBUG_PRINT_LN("parameter: " + one_param);
-
-		std::string key;
-		std::string value;
-		auto eq_pos = one_param.find("=");
-		if (std::string::npos == eq_pos) {
-			key = one_param;
-			value = "";
-		} else {
-			key = kofola::str_trim(one_param.substr(0, eq_pos));
-			value = kofola::str_trim(one_param.substr(eq_pos + 1));
-		}
-
-		DEBUG_PRINT_LN("parameter key = " + key + ", value = " + value);
-		auto it_bool_pair = res.insert({key, value});
-		if (!it_bool_pair.second) {
-			throw std::runtime_error("an attempt to redefine parameter \'" + key +
-				"\' with \'" + value + "\'");
-		}
-	}
-
-	return res;
-} // parse_params() }}}
 
 
 /**
@@ -291,7 +253,12 @@ int process_args(int argc, char *argv[], kofola::options* params)
 	}
 
 	if (params_flag) {
-		params->params = parse_params(params_flag.Get());
+		try {
+			params->params = kofola::parse_params(params_flag.Get());
+		} catch (const std::runtime_error& ex) {
+			std::cerr << "Error: invalid --params: " << ex.what() << "\n";
+			return EXIT_FAILURE;
+		}
 	}
 
 	return EXIT_SUCCESS;

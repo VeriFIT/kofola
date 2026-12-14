@@ -24,6 +24,32 @@ TEST_CASE("nac-alg accepts only the supported values", "[params][regression]") {
     CHECK_THROWS_AS(kofola::check_nac_alg(params), std::runtime_error);
 }
 
+TEST_CASE("--params parsing", "[params][regression]") {
+    // #50: bare flags were ignored; empty segments and duplicates aborted
+    SECTION("a bare key is a yes/no flag") {
+        auto p = kofola::parse_params("raw");
+        CHECK(p.at("raw") == "yes");
+    }
+    SECTION("key=value pairs, whitespace and empty segments") {
+        auto p = kofola::parse_params(" merge_iwa = no ;; raw;  ");
+        CHECK(p.size() == 2);
+        CHECK(p.at("merge_iwa") == "no");
+        CHECK(p.at("raw") == "yes");
+    }
+    SECTION("repeated and empty keys are errors") {
+        CHECK_THROWS_AS(kofola::parse_params("merge_iwa=no;merge_iwa=yes"), std::runtime_error);
+        CHECK_THROWS_AS(kofola::parse_params("=yes"), std::runtime_error);
+    }
+    SECTION("every documented parameter is known") {
+        for (const char* key : {"merge_iwa", "merge_det", "preproc_incl_A", "preproc_incl_B",
+                                "nac-alg", "postponed", "dir_sim", "sim-ms-prune", "early_sim",
+                                "early_plus_sim", "gfee", "tela", "sh-break", "tela_det_alg",
+                                "sd_ind_sh_break", "sd_ind_or_opt"}) {
+            CHECK(kofola::KNOWN_PARAMS.count(key) == 1);
+        }
+    }
+}
+
 TEST_CASE("errors exit 2 under --inclusion, 1 otherwise", "[params][regression]") {
     // with --inclusion, exit code 1 means "Inclusion does not hold!"
     auto code = [](std::initializer_list<const char*> args) {

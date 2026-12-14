@@ -84,7 +84,7 @@ In order to get a program help, run
 
 ## Parameters
 
-The complementation and the inclusion checking might be adjusted by the following key-value parameters passed as `--params='key1=val1;key2=val2'`:
+The complementation and the inclusion checking might be adjusted by the following key-value parameters passed as `--params='key1=val1;key2=val2'`. A bare key (e.g. `--params='raw'`) means `key=yes`, empty segments are ignored, a repeated or empty key is an error, and an unknown key produces a warning:
 
 | Key         | Value           | Description     |
 | :---        | :---            | :---            |
