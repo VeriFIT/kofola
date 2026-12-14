@@ -22,6 +22,7 @@
 // spot
 #include <spot/twa/twa.hh>
 #include <spot/twaalgos/isdet.hh>
+#include <spot/twaalgos/postproc.hh>
 
 
 namespace kofola
@@ -37,8 +38,28 @@ spot::twa_graph_ptr complement_deterministic(const spot::twa_graph_ptr& aut);
 spot::twa_graph_ptr apply_postprocessing(const spot::twa_graph_ptr& aut, const spot::twa_graph_ptr& original_aut);
 
 /// converts 'aut' to the output type requested by --tba/--tgba (if any),
-/// without reducing it
-spot::twa_graph_ptr convert_to_output_type(const spot::twa_graph_ptr& aut);
+/// without reducing it; keeps the macrostate labels if they are requested
+/// (see run_keeping_names()) and, if 'warn' is set, warns when they are lost
+spot::twa_graph_ptr convert_to_output_type(const spot::twa_graph_ptr& aut, bool warn = true);
+
+/// true iff the macrostate labels were requested, i.e., the constructions
+/// name their states (show-macrostate-labels=yes or raw=yes)
+bool labels_requested();
+
+/// copies the state names of 'from' to 'to', a transformed version of 'from',
+/// when the correspondence of their states is known and checked to be
+/// correct; returns true iff 'to' now has the names of 'from' (or 'from' has
+/// none), false if they could not be carried over (nothing is changed then)
+bool keep_state_names(const spot::const_twa_graph_ptr& from, const spot::twa_graph_ptr& to);
+
+/// runs 'p' on 'aut'; if the macrostate labels are requested, the state names
+/// of 'aut' are carried over to the result where possible (keep_state_names())
+spot::twa_graph_ptr run_keeping_names(spot::postprocessor& p, const spot::twa_graph_ptr& aut);
+
+/// warns that the macrostate labels are dropped if they are requested, 'aut'
+/// has them and its conversion 'res' does not
+void warn_if_labels_dropped(const spot::const_twa_graph_ptr& aut,
+                            const spot::const_twa_graph_ptr& res);
 
 /// complements a TELA using the synchronous algorithm (cf. paper)
 spot::twa_graph_ptr complement_sync(const spot::twa_graph_ptr& aut);

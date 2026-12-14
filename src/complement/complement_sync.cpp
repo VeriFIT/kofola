@@ -154,9 +154,8 @@ namespace helpers {
         }
 
         // Show macrostate labels in state names when raw=yes or show-macrostate-labels=yes.
-        // With raw=yes postprocessing is skipped so labels are preserved in HOA output.
-        this->show_names_ = kofola::has_value("raw", "yes", kofola::OPTIONS.params) ||
-                            kofola::has_value("show-macrostate-labels", "yes", kofola::OPTIONS.params);
+        // Both skip the reduction (see skip_reduction()), so the labels are preserved.
+        this->show_names_ = kofola::skip_reduction(kofola::OPTIONS.params);
 
         // compute vector of accepting states, supports, etc.
         for (unsigned i = 0; i < this->aut_->num_states(); ++i) {

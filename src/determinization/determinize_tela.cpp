@@ -110,8 +110,7 @@ namespace kofola
           uberstate_to_num_map_(),
           num_to_uberstate_map_(),
           cnt_state_(0),
-          show_names_(kofola::has_value("raw", "yes", kofola::OPTIONS.params) ||
-                      kofola::has_value("show-macrostate-labels", "yes", kofola::OPTIONS.params))
+          show_names_(kofola::skip_reduction(kofola::OPTIONS.params))
     {
         // compute supports, compatible symbols and accepting states
         for (unsigned i = 0; i < this->aut_->num_states(); ++i) {
@@ -574,10 +573,22 @@ namespace kofola
         const bool want_buchi = ("buchi" == kofola::OPTIONS.output_type);
         const bool want_tgba = ("tgba" == kofola::OPTIONS.output_type);
         const bool want_type = want_buchi || want_tgba;
-        const bool reduce = !kofola::has_value("raw", "yes", kofola::OPTIONS.params) &&
+        const bool reduce = !kofola::skip_reduction(kofola::OPTIONS.params) &&
             kofola::is_post_reduction_suitable(orig);
 
         if (!reduce && !want_type) { return det; }
+
+        // the warning that the macrostate labels are lost is only given for
+        // the automaton that is returned, not for the discarded attempts
+        if (!reduce) {   // try the conversion that keeps the states (and names)
+            spot::twa_graph_ptr conv = kofola::convert_to_output_type(det, false);
+            if (spot::is_deterministic(conv) &&
+                ((want_buchi && conv->acc().is_buchi()) ||
+                 (want_tgba && conv->acc().is_generalized_buchi()))) {
+                kofola::warn_if_labels_dropped(det, conv);
+                return conv;
+            }
+        }
 
         // Spot's Deterministic postprocessing of 'det'; with 'simulations' off,
         // it only converts the acceptance and does not reduce.  Returns nullptr
@@ -611,14 +622,17 @@ namespace kofola
             }
 
             try {
-                auto post = p.run(det);
+                auto post = kofola::run_keeping_names(p, det);
                 if (spot::is_deterministic(post)) { return post; }
             }
             catch (const std::runtime_error&) { }
             return nullptr;
         };
 
-        if (auto post = postprocess(reduce)) { return post; }
+        if (auto post = postprocess(reduce)) {
+            kofola::warn_if_labels_dropped(det, post);
+            return post;
+        }
 
         if (want_type) {
             // Without the simulations, the conversion to (generalized) Büchi
@@ -628,7 +642,10 @@ namespace kofola
             // over raw=yes and the size heuristic, so retry with them - only
             // now, as they may be expensive.
             if (!reduce) {
-                if (auto post = postprocess(true)) { return post; }
+                if (auto post = postprocess(true)) {
+                    kofola::warn_if_labels_dropped(det, post);
+                    return post;
+                }
             }
 
             throw std::runtime_error(std::string("Spot could not produce a "
