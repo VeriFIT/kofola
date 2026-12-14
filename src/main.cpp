@@ -303,9 +303,13 @@ int process_args(int argc, char *argv[], kofola::options* params)
 /// entry point
 int main(int argc, char *argv[])
 { // {{{
+	// with --inclusion, exit code 1 means "Inclusion does not hold!", so
+	// errors exit 2 there; decided before parsing, which may itself fail
+	const int error_code = kofola::error_exit_code(argc, argv);
+
 	kofola::options options;
 	int rv = process_args(argc, argv, &options);
-	if (EXIT_SUCCESS != rv) { return EXIT_FAILURE; }
+	if (EXIT_SUCCESS != rv) { return error_code; }
 	kofola::OPTIONS = options;   // set the global variable
 
 	if(kofola::OPTIONS.params.count("merge_iwa") == 0) kofola::OPTIONS.params["merge_iwa"] = "yes";
@@ -326,7 +330,7 @@ int main(int argc, char *argv[])
 		kofola::check_nac_alg(kofola::OPTIONS.params);
 	} catch (const std::runtime_error& ex) {
 		std::cerr << "Error: " << ex.what() << "\n";
-		return EXIT_FAILURE;
+		return error_code;
 	}
 
 	DEBUG_PRINT_LN("filenames: " + std::to_string(options.filenames));
