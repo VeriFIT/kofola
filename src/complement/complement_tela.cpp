@@ -339,7 +339,19 @@ spot::twa_graph_ptr run_post_copy(const spot::twa_graph_ptr& aut,
                                   spot::postprocessor::output_type type,
                                   spot::postprocessor::optimization_level level)
 {
-	spot::postprocessor p;
+	// Spot's simulation-based transition pruning can take extremely long on
+	// complements (see #45: with High, the #45 input took minutes for --tba).
+	// Its cost explodes with the number of simulation classes, so for the High
+	// candidates it is kept only up to 64 classes (Spot's default is 512):
+	// on #45 (between 64 and 128 classes) it takes minutes, while on the
+	// ltl-tela benchmark it reduces 157 of 1378 --tba complements and no
+	// automaton takes more than a second; disabling it altogether (as the
+	// postponed path does) would lose those reductions.
+	spot::option_map opts;
+	if (spot::postprocessor::High == level) {
+		opts.set("simul-trans-pruning", 64);
+	}
+	spot::postprocessor p(&opts);
 	p.set_type(type);
 	p.set_pref(spot::postprocessor::Small);
 	p.set_level(level);
