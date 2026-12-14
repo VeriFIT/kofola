@@ -1093,15 +1093,12 @@ namespace helpers {
             throw std::runtime_error("Algorithm for general components is not implemented");
         }
 
+        kofola::check_nac_alg(kofola::OPTIONS.params);
         if (kofola::has_value("nac-alg", "subs_tup", kofola::OPTIONS.params)) {
             // use subs_tup for NACs
             return std::make_unique<kofola::complement_subs_tuple>(*(this->info_.get()), partition_index);
-        } else if (kofola::has_value("nac-alg", "rank", kofola::OPTIONS.params)) {
-            // Rank algorithm temporarily disabled due to compilation issues
-            // Fall back to Safra-based complementation
-            return std::make_unique<kofola::complement_safra>(*(this->info_.get()), partition_index);
         } else {
-            // use determinization-based
+            // use determinization-based (default, nac-alg=safra)
             return std::make_unique<kofola::complement_safra>(*(this->info_.get()), partition_index);
         }
     } // create_nondeterministic_algorithm() }}}
