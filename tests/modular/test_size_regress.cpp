@@ -187,3 +187,14 @@ TEST_CASE("det_fallback keeps Spot's determinization when it is smaller", "[size
     CHECK(determinize_with(aut, {{"det_fallback", "all"}})->num_states() == 3);
     CHECK_THROWS(determinize_with(aut, {{"det_fallback", "maybe"}}));
 }
+
+TEST_CASE("compl_via_det keeps the dual of the determinization when it is smaller", "[size]") {
+    // seminator2 random_nd_red/154
+    auto aut = test_utils::load_automaton_from_file(dir + "compl_via_det.hoa");
+    REQUIRE(aut != nullptr);
+    CHECK(complement_with(aut)->num_states() == 5);
+    CHECK(complement_with(aut, {{"compl_via_det", "yes"}})->num_states() == 3);
+    // not used for --tba
+    CHECK(complement_with(aut, {{"compl_via_det", "yes"}}, "buchi")->acc().is_buchi());
+    CHECK_THROWS(complement_with(aut, {{"compl_via_det", "yes"}, {"compl_via_det_cap", "x"}}));
+}

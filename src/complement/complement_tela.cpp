@@ -27,6 +27,7 @@
 #include "../util/util.hpp"
 #include "decomposer.hpp"
 #include "elevatorization.hpp"
+#include "../determinization/determinize_tela.hpp"
 
 // Spot
 #include <spot/twaalgos/postproc.hh>
@@ -36,7 +37,75 @@
 #include <spot/twaalgos/complement.hh>
 
 // standard library
+#include <algorithm>
+#include <cstdlib>
 #include <queue>
+
+namespace
+{ // {{{
+
+/// reads an unsigned numeric parameter (or returns the default)
+unsigned get_uint_param(const std::string& key, unsigned def)
+{
+	auto it = kofola::OPTIONS.params.find(key);
+	if (kofola::OPTIONS.params.end() == it) { return def; }
+	const std::string& val = it->second;
+	if (val.empty() || val.find_first_not_of("0123456789") != std::string::npos) {
+		throw std::runtime_error("invalid value of " + key + ": " + val +
+			" (expected a number)");
+	}
+	return static_cast<unsigned>(std::stoul(val));
+}
+
+/// Complement portfolio: complement @p aut by determinizing it with kofola's
+/// own determinization and dualizing the (complete) deterministic result.
+/// The dual of a complete deterministic automaton accepts exactly the
+/// complement, so this is always sound.  Returns nullptr if no result was
+/// obtained (budget exceeded, too many colours, ...).
+spot::twa_graph_ptr complement_via_det(const spot::twa_graph_ptr& aut,
+                                       unsigned budget)
+{ // {{{
+	// the determinization (and the partitioning it uses) reads the global
+	// options; make it run exactly as `kofola --det` would, and restore them
+	// afterwards
+	struct options_guard {
+		kofola::options saved = kofola::OPTIONS;
+		~options_guard() { kofola::OPTIONS = saved; }
+	} guard;
+	const bool low = kofola::has_value("compl_via_det_level", "low", kofola::OPTIONS.params);
+	kofola::OPTIONS.operation = "determinize";
+	kofola::OPTIONS.params["merge_det"] = "no";
+	spot::twa_graph_ptr res = nullptr;
+	try {
+		spot::twa_graph_ptr det = kofola::determinize_tela(aut, budget);
+		if (spot::is_deterministic(det)) {
+			spot::twa_graph_ptr dual = spot::complete(det);
+			dual->set_acceptance(dual->get_acceptance().complement());
+			spot::postprocessor p;
+			p.set_type(spot::postprocessor::Generic);
+			p.set_pref(spot::postprocessor::Small);
+			p.set_level(low ? spot::postprocessor::Low : spot::postprocessor::High);
+			res = p.run(dual);
+		}
+	} catch (const std::exception&) {
+		res = nullptr;
+	}
+	return res;
+} // complement_via_det() }}}
+
+/// is @p lhs a strictly better complement than @p rhs (states, then colours)?
+bool smaller_aut(const spot::twa_graph_ptr& lhs, const spot::twa_graph_ptr& rhs)
+{
+	if (lhs->num_states() != rhs->num_states()) {
+		return lhs->num_states() < rhs->num_states();
+	}
+	return lhs->num_sets() < rhs->num_sets();
+}
+
+/// the complementation procedure itself (without the portfolio)
+spot::twa_graph_ptr complement_tela_main(const spot::twa_graph_ptr& aut);
+
+} // anonymous namespace }}}
 
 spot::twa_graph_ptr kofola::complement_deterministic(const spot::twa_graph_ptr& aut)
 {
@@ -343,6 +412,43 @@ spot::twa_graph_ptr kofola::apply_postprocessing(const spot::twa_graph_ptr& aut,
 
 spot::twa_graph_ptr kofola::complement_tela(const spot::twa_graph_ptr& aut)
 {
+	// Portfolio: also try kofola's determinization + dualization and keep the
+	// smaller result.  Only if asked for, for generic output (the dual may need
+	// a complex acceptance condition), and on small inputs (the determinization
+	// may blow up; it is additionally bounded by a state budget).
+	bool via_det = kofola::has_value("compl_via_det", "yes", kofola::OPTIONS.params) &&
+		(kofola::OPTIONS.output_type.empty() || "tela" == kofola::OPTIONS.output_type) &&
+		!kofola::skip_reduction(kofola::OPTIONS.params) &&
+		!spot::is_deterministic(aut) &&
+		aut->num_states() <= get_uint_param("compl_via_det_max_states", 30) &&
+		aut->ap().size() <= get_uint_param("compl_via_det_max_aps", 6);
+
+	spot::twa_graph_ptr copy = nullptr;
+	if (via_det) { // the complementation below may modify its input
+		copy = spot::make_twa_graph(aut, spot::twa::prop_set::all());
+	}
+
+	spot::twa_graph_ptr res = complement_tela_main(aut);
+
+	if (via_det) {
+		// budget on the raw determinization, relative to what we already have
+		unsigned factor = get_uint_param("compl_via_det_factor", 10);
+		unsigned cap = get_uint_param("compl_via_det_cap", 2000);
+		unsigned budget = std::min(cap, std::max(200u, factor * res->num_states()));
+		spot::twa_graph_ptr alt = complement_via_det(copy, budget);
+		if (alt && smaller_aut(alt, res)) {
+			res = alt;
+		}
+	}
+
+	return res;
+}
+
+namespace
+{
+spot::twa_graph_ptr complement_tela_main(const spot::twa_graph_ptr& aut)
+{
+	using namespace kofola;
 	spot::twa_graph_ptr aut_reduced;
 	std::vector<bdd> implications;
 	aut_reduced = aut;
@@ -483,6 +589,7 @@ spot::twa_graph_ptr kofola::complement_tela(const spot::twa_graph_ptr& aut)
 
 	return apply_postprocessing(res, aut_reduced);
 }
+} // anonymous namespace
 
 bool kofola::is_reduction_suitable(const spot::twa_graph_ptr& aut) {
 	// The automaton is not suitable if:

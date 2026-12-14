@@ -271,6 +271,9 @@ namespace kofola
             const uberstate* us_new = this->num_to_uberstate_map_[this->cnt_state_].get();
             auto jt_bool_pair = this->uberstate_to_num_map_.insert({us_new, this->cnt_state_});
             ++this->cnt_state_;
+            if (0 != this->max_states_ && this->cnt_state_ > this->max_states_) {
+                throw det_budget_exceeded();
+            }
             return jt_bool_pair.first->second;
         } else { // found
             return it->second;
@@ -755,7 +758,8 @@ namespace kofola
         catch (const std::runtime_error&) { return nullptr; }
     } // spot_determinize_portfolio() }}}
 
-    static spot::twa_graph_ptr determinize_tela_modular(const spot::twa_graph_ptr& aut);
+    static spot::twa_graph_ptr determinize_tela_modular(const spot::twa_graph_ptr& aut,
+                                                        unsigned max_states);
 
     /// 'det_fallback' parameter: 'no' (default) runs the modular construction
     /// only; 'nac' runs, for inputs with a nondeterministic accepting SCC
@@ -764,6 +768,11 @@ namespace kofola
     /// states, then colours), and uses Spot's result if the modular one fails;
     /// 'all' does the same for every nondeterministic input.
     spot::twa_graph_ptr determinize_tela(const spot::twa_graph_ptr& aut) {
+        return determinize_tela(aut, 0);
+    }
+
+    spot::twa_graph_ptr determinize_tela(const spot::twa_graph_ptr& aut,
+                                         unsigned max_states) {
         if (spot::is_deterministic(aut)) { // nothing to determinize
             return postprocess_det(aut, aut);
         }
@@ -776,11 +785,11 @@ namespace kofola
         }
         const bool use_spot = !kofola::skip_reduction(kofola::OPTIONS.params) &&
             (("all" == mode) || ("nac" == mode && has_nondet_acc_scc(aut)));
-        if (!use_spot) { return determinize_tela_modular(aut); }
+        if (!use_spot) { return determinize_tela_modular(aut, max_states); }
 
         spot::twa_graph_ptr mod = nullptr;
         std::string err;
-        try { mod = determinize_tela_modular(aut); }
+        try { mod = determinize_tela_modular(aut, max_states); }
         catch (const std::runtime_error& e) { err = e.what(); }
 
         spot::twa_graph_ptr sp = spot_determinize_portfolio(aut);
@@ -791,8 +800,10 @@ namespace kofola
                 std::make_pair(mod->num_states(), mod->num_sets()))? sp : mod;
     }
 
-    /// the modular determinization (with the postprocessing)
-    static spot::twa_graph_ptr determinize_tela_modular(const spot::twa_graph_ptr& aut) {
+    /// the modular determinization (with the postprocessing); gives up with
+    /// det_budget_exceeded after 'max_states' states (0 = no limit)
+    static spot::twa_graph_ptr determinize_tela_modular(const spot::twa_graph_ptr& aut,
+                                                        unsigned max_states) {
         // There is no partial determinization algorithm for a nondeterministic
         // accepting SCC, so a non-elevator automaton is first limit-determinized
         // into an elevator one.  complement_tela() preprocesses the same way,
@@ -848,6 +859,7 @@ namespace kofola
         spot::twa_graph_ptr res;
         try {
             tela_determinize det(input, scc, std::move(partitions));
+            det.set_max_states(max_states);
             res = det.run_new();
         }
         catch (const std::runtime_error& e) {
