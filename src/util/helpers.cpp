@@ -506,6 +506,7 @@ const std::set<std::string> KNOWN_PARAMS = {
 	"postponed", "preproc_incl_A", "preproc_incl_B", "raw", "saturate",
 	"sd_ind_or_opt", "sd_ind_sh_break", "sh-break", "show-macrostate-labels",
 	"sim-ms-prune", "tela", "tela_det_alg", "post", "post_level", "post_parity", "det_portfolio",
+	"mh_eager", "mh_vw_split",
 };
 
 /// parse string with parameters of the form "key=value;flag;..."; a bare

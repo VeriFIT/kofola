@@ -846,12 +846,44 @@ namespace helpers {
         bool merge_iwa = kofola::has_value("merge_iwa", "yes", options.params);
         bool merge_det = kofola::has_value("merge_det", "yes", options.params);
 
+        // mh_vw_split (default on for complementation into TELA/TGBA): when
+        // merging IWAs, keep accepting IW SCCs that consist of a single state
+        // with a self-loop in their own MH partition.  Each such partition
+        // gets its own Inf colour, which allows the letter-dependent
+        // breakpoint of the singleton to be expressed directly (the merged
+        // breakpoint has to wait for all the SCCs).  Disabled for Buchi output
+        // (more colours would be degeneralized) and for other operations.
+        std::set<unsigned> vw_split_sccs;
+        if (merge_iwa && options.operation == "complement" && options.output_type != "buchi" &&
+            !kofola::has_value("mh_vw_split", "no", options.params)) {
+            const auto aut = scc_inf.get_aut();
+            const unsigned max_split = 8; // keep the number of colours bounded
+            for (size_t i = 0; i < scc_inf.scc_count() && vw_split_sccs.size() < max_split; ++i) {
+                if (!helpers::is_accepting_weakscc(scc_types, i)) { continue; }
+                const auto& sts = scc_inf.states_of(i);
+                if (sts.size() != 1) { continue; }
+                unsigned q = sts[0];
+                bool self_loop = false;
+                for (const auto& e : aut->out(q)) {
+                    if (e.dst == q) { self_loop = true; break; }
+                }
+                if (self_loop) { vw_split_sccs.insert(i); }
+            }
+            // splitting a single SCC out of a single IW SCC changes nothing;
+            // if all IW SCCs would be split and there is only one, skip
+            size_t num_iw = 0;
+            for (size_t i = 0; i < scc_inf.scc_count(); ++i) {
+                if (helpers::is_accepting_weakscc(scc_types, i)) { ++num_iw; }
+            }
+            if (num_iw <= 1) { vw_split_sccs.clear(); }
+        }
+
         // When merging IWAs, move the IWA partition to the front.  This makes it
         // be active first, and may avoid larger state space generation.
         if (merge_iwa) {
             DEBUG_PRINT_LN("Merge IWA");
             for (size_t i = 0; i < scc_inf.scc_count(); ++i) {
-                if (helpers::is_accepting_weakscc(scc_types, i)) { // if there is some IWA
+                if (helpers::is_accepting_weakscc(scc_types, i) && !kofola::is_in(i, vw_split_sccs)) { // if there is some IWA
                     iwa_index = part_index;
                     ++part_index;
                     part_to_type_map[iwa_index] = PartitionType::INHERENTLY_WEAK;
@@ -885,7 +917,7 @@ namespace helpers {
             scc_to_part_map[i] = part_index;
             if (helpers::is_accepting_weakscc(scc_types, i)) {
                 DEBUG_PRINT_LN("SCC " + std::to_string(i) + " is IWA");
-                if (merge_iwa) { // merging IWAs
+                if (merge_iwa && !kofola::is_in(i, vw_split_sccs)) { // merging IWAs
                     if (-1 == iwa_index) {
                         iwa_index = part_index;
                         part_to_type_map[iwa_index] = PartitionType::INHERENTLY_WEAK;

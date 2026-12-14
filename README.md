@@ -115,6 +115,8 @@ The complementation and the inclusion checking might be adjusted by the followin
 | `post_level` | `low`,`high`  | Also try Spot's `High` level in the `post=multi` portfolio (on results with fewer than 500 states) |
 | `post_parity` | `yes`,`no`  | Include the parity candidate in the `post=multi` portfolio (default `yes`) |
 | `det_portfolio` | `yes`,`no` | `--det` postprocessing: keep the smallest deterministic result of Spot's `Low` and `High` levels and (for the default output) ACD-to-parity + simulation (default `yes`); `no` runs only the `Low` pass |
+| `mh_eager` | `yes`,`no` | MH (inherently weak partitions): when the breakpoint is empty, refill it right away and emit the colour only if the refill is empty too (default `yes`) |
+| `mh_vw_split` | `yes`,`no` | With `merge_iwa=yes`, `--complement` and non-Büchi output: put each accepting single-state IW SCC with a self-loop in its own partition, at most 8 (default `yes`) |
 
 ## Testing
 

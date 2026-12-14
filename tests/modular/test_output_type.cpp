@@ -220,9 +220,12 @@ TEST_CASE("show-macrostate-labels gives correct labels after --tba/--tgba", "[ou
     auto aut = test_utils::load_automaton_from_file(dir + "labels_scc_filter.hoa");
     REQUIRE(aut != nullptr);
 
+    // mh_vw_split partitions the automaton differently for the Büchi output,
+    // so it is switched off to give the reference the same macrostates
     spot::twa_graph_ptr ref;
     with_output_type("complement", "tela", [&]() {
         kofola::OPTIONS.params["show-macrostate-labels"] = "yes";
+        kofola::OPTIONS.params["mh_vw_split"] = "no";
         ref = kofola::complement_tela(aut);
     });
     REQUIRE(all_states_named(ref));
@@ -231,6 +234,7 @@ TEST_CASE("show-macrostate-labels gives correct labels after --tba/--tgba", "[ou
         SECTION("labels_scc_filter.hoa as " + type) {
             with_output_type("complement", type, [&]() {
                 kofola::OPTIONS.params["show-macrostate-labels"] = "yes";
+                kofola::OPTIONS.params["mh_vw_split"] = "no";
                 spot::twa_graph_ptr res;
                 std::string err = capture_cerr([&]() { res = kofola::complement_tela(aut); });
                 CHECK(has_type(res, type));

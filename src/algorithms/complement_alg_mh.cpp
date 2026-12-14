@@ -176,6 +176,25 @@ mstate_col_set complement_mh::get_succ_active(
   // intersect with what is really reachable (for simulation pruning)
   succ_break = kofola::get_set_intersection(succ_break, glob_reached);
 
+  // eager refill (param mh_eager, default on): an empty source breakpoint
+  // means the last refill found no state of the partition.  Instead of
+  // emitting the colour unconditionally, refill now with the successor states
+  // and emit the colour only if there is none.  The successor macrostate is
+  // the same as without eager refill (B' = S' in both cases), only the colour
+  // is emitted on fewer transitions; it makes the colours depend on the
+  // letter, which allows the postprocessing to merge more states.
+  // Soundness: every colour is still emitted only when a breakpoint (filled
+  // with all states of the partition) has drained.  Completeness: if the
+  // eager construction emits only finitely many colours, then from some
+  // point on the breakpoint stays non-empty forever (it is non-empty right
+  // after every eager refill and only colourless steps follow), which by
+  // Koenig's lemma gives an accepting run staying in the partition.
+  // Not used with shared breakpoint, where resampling is governed globally.
+  if (src_mh->breakpoint_.empty() && !this->use_shared_breakpoint() && resample &&
+      !kofola::has_value("mh_eager", "no", kofola::OPTIONS.params)) {
+    succ_break = track_ms->states_;
+  }
+
   mstate_col_set result;
   if (succ_break.empty() && resample) { // hit breakpoint
     if (this->use_round_robin()) {
