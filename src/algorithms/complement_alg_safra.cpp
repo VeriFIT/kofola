@@ -441,6 +441,8 @@ mstate_col_set complement_safra::get_succ_active(
   // New incoming states Top level is 0, if we enter the SCC, we need more
   // braces Order each entry states since each run can have accepting runs
   for (unsigned dst : reach_diff) {
+    // states of other partitions (or of no partition) are not tracked here
+    if (this->info_.st_to_part_map_.at(dst) != static_cast<int>(this->part_index_)) { continue; }
     // put them all in top brace 0
     int newb = braces.size();
     // Step A1
