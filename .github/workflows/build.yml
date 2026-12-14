@@ -47,8 +47,10 @@ jobs:
       - name: Building MacOS dependencies
         run: |
           brew update
-          brew uninstall --force spot || true
-          HOMEBREW_NO_INSTALL_FROM_API=1 brew install --build-from-source spot
+          # Prefer the prebuilt bottle; building Spot from source via a local
+          # homebrew/core tap broke on 2026-12-14 ("No such keg").
+          brew install spot || HOMEBREW_NO_INSTALL_FROM_API=1 brew install --build-from-source spot
+          brew list --versions spot
       - name: Compile
         run: make release
       - name: Test the library
