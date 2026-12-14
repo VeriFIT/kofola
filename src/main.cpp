@@ -335,6 +335,11 @@ int main(int argc, char *argv[])
                                      const std::string& what) -> spot::twa_graph_ptr {
                 spot::parsed_aut_ptr parsed = parser.parse(dict);
                 if (parsed->format_errors(std::cerr)) { return nullptr; }
+                if (parsed->aborted) {   // Spot returns the part read before --ABORT--
+                    std::cerr << "Error: the automaton for " << what
+                              << " is aborted (--ABORT--)\n";
+                    return nullptr;
+                }
                 if (!parsed->aut) {
                     std::cerr << "Error: no automaton found for " << what << "\n";
                 }
@@ -375,6 +380,11 @@ int main(int argc, char *argv[])
 			while (true) { // keep reading from the file as long as possible
 				parsed_aut = parser.parse(dict);
 				if (parsed_aut->format_errors(std::cerr)) { return EXIT_FAILURE; }
+				if (parsed_aut->aborted) {   // Spot returns the part read before --ABORT--
+					std::cerr << "Error: an automaton in " << input_filename
+					          << " is aborted (--ABORT--)\n";
+					return EXIT_FAILURE;
+				}
 
 				// input automaton
 				spot::twa_graph_ptr aut = parsed_aut->aut;
