@@ -125,6 +125,16 @@ TEST_CASE("the complement postprocessing keeps the smallest candidate", "[size]"
     CHECK(complement_with(aut, {}, "tgba")->acc().is_generalized_buchi());
 }
 
+TEST_CASE("MH refills an empty breakpoint eagerly and splits very weak SCCs", "[size]") {
+    // seminator2 random_nd_red/138: very weak, three accepting SCCs that are
+    // single states with a self-loop
+    auto aut = test_utils::load_automaton_from_file(dir + "mh_weak.hoa");
+    REQUIRE(aut != nullptr);
+    CHECK(complement_with(aut)->num_states() == 2);
+    CHECK(complement_with(aut, {{"mh_eager", "no"}})->num_states() == 4);
+    CHECK(complement_with(aut, {{"mh_vw_split", "no"}})->num_states() == 5);
+}
+
 #include <spot/twaalgos/isdet.hh>
 #include "determinization/determinize_tela.hpp"
 
