@@ -63,6 +63,7 @@ set(TEST_SOURCES
     modular/test_complement_modular.cpp
     modular/test_scc_types.cpp
     modular/test_sh_break.cpp
+    modular/test_crash_regress.cpp
     inclusion/test_inclusion.cpp
     determinization/test_determinize_tela.cpp
     determinization/test_iadacs_acc_cond.cpp

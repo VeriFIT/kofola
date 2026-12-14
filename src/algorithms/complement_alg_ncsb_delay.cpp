@@ -33,8 +33,6 @@ bool contains_accepting_outgoing_transitions_in_scc(
 
 complement_ncsb_delay::complement_ncsb_delay(const cmpl_info& info, unsigned part_index)
   : complement_ncsb(info, part_index),
-    active_mstates_(),
-    successors_(),
     succ_ncsb_()
 { }
 
@@ -136,14 +134,11 @@ mstate_col_set complement_ncsb_delay::get_succ_active(
       auto new_state = new mstate_ncsb(track_ms->check_, track_ms->safe_, {}, false);
       std::shared_ptr<mstate> ms(new_state);
       result.push_back({ms, {0}});
-      active_mstates_.insert(new_state);
     } else { // no round robing
       auto new_state = new mstate_ncsb(track_ms->check_, track_ms->safe_, track_ms->check_, true);
       std::shared_ptr<mstate> ms(new_state);
       result.push_back({ms, {0}});
-      active_mstates_.insert(new_state);
       assert(new_state->active_);
-      successors_[src_ncsb].insert(new_state);
       succ_ncsb_[*src_ncsb].insert(*new_state);
     }
     return result;
@@ -162,8 +157,6 @@ mstate_col_set complement_ncsb_delay::get_succ_active(
     // 1) check src_ncsb->breakpoint_ is not accepting
     if (succ_break.empty() || kofola::set_contains_accepting_state(src_ncsb->breakpoint_,
       this->info_.state_accepting_)) {
-      active_mstates_.insert(new_state);
-      successors_[src_ncsb].insert(new_state);
       succ_ncsb_[*src_ncsb].insert(*new_state);
       return result;
     }
@@ -171,7 +164,6 @@ mstate_col_set complement_ncsb_delay::get_succ_active(
     // 2) check succ_break contains no accepting state
     if (kofola::set_contains_accepting_state(succ_break,
       this->info_.state_accepting_)) {
-      active_mstates_.insert(new_state);
       succ_ncsb_[*src_ncsb].insert(*new_state);
       return result;
     }
@@ -181,7 +173,6 @@ mstate_col_set complement_ncsb_delay::get_succ_active(
         this->info_.aut_,
         this->info_.scc_info_,
         src_ncsb->breakpoint_, symbol)) {
-      active_mstates_.insert(new_state);
       succ_ncsb_[*src_ncsb].insert(*new_state);
       return result;
     }
@@ -202,8 +193,7 @@ mstate_col_set complement_ncsb_delay::get_succ_active(
         DEBUG_PRINT_LN("decreasing successor: " + decr_ms->to_string());
       }
       result.push_back({decr_ms, {0}});
-      auto decr = new mstate_ncsb(decr_check, decr_safe, decr_check, true);
-      succ_ncsb_[*src_ncsb].insert(*decr);
+      succ_ncsb_[*src_ncsb].insert(mstate_ncsb(decr_check, decr_safe, decr_check, true));
     }
 
     return result;

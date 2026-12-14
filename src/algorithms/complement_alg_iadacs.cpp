@@ -217,11 +217,28 @@ mstate_col_set complement_init_almost_det::get_succ_track(
       continue;
     }
 
-    g[i++] = run;
+    // the slots of the source runs stay reserved (also for the runs that
+    // died), so new runs may need more than `bound` slots before
+    // compression (see #39)
+    if (i < g.size()) { g[i] = run; } else { g.push_back(run); }
+    ++i;
     defined_runs.insert(run);
   }
 
   auto f = compress(g);
+  // after compression, live runs occupy a prefix; there are at most `bound`
+  // of them (runs in the same state are merged)
+  for (size_t j = bound; j < f.size(); ++j) {
+    if (f[j] != UINT_MAX) {
+      throw std::logic_error("IADAC complementation: more than " +
+        std::to_string(bound) + " simultaneous runs in partition " +
+        std::to_string(this->part_index_) + " (runs bound exceeded)");
+    }
+  }
+  f.resize(bound, UINT_MAX);
+  // entries of the uncompressed mapping beyond `bound` are never inspected
+  // (the matching prefix in get_succ_active() ends before them)
+  g.resize(bound, UINT_MAX);
 
   std::shared_ptr<mstate> ms(new mstate_init_almost_det(f, g, false, bound));
 
