@@ -271,9 +271,13 @@ int process_args(int argc, char *argv[], kofola::options* params)
 /// entry point
 int main(int argc, char *argv[])
 { // {{{
+	// with --inclusion, exit code 1 means "Inclusion does not hold!", so
+	// errors exit 2 there; decided before parsing, which may itself fail
+	const int error_code = kofola::error_exit_code(argc, argv);
+
 	kofola::options options;
 	int rv = process_args(argc, argv, &options);
-	if (EXIT_SUCCESS != rv) { return EXIT_FAILURE; }
+	if (EXIT_SUCCESS != rv) { return error_code; }
 	kofola::OPTIONS = options;   // set the global variable
 
 	if(kofola::OPTIONS.params.count("merge_iwa") == 0) kofola::OPTIONS.params["merge_iwa"] = "yes";
@@ -294,7 +298,7 @@ int main(int argc, char *argv[])
 		kofola::check_nac_alg(kofola::OPTIONS.params);
 	} catch (const std::runtime_error& ex) {
 		std::cerr << "Error: " << ex.what() << "\n";
-		return EXIT_FAILURE;
+		return error_code;
 	}
 
 	DEBUG_PRINT_LN("filenames: " + std::to_string(options.filenames));
@@ -331,6 +335,11 @@ int main(int argc, char *argv[])
                                      const std::string& what) -> spot::twa_graph_ptr {
                 spot::parsed_aut_ptr parsed = parser.parse(dict);
                 if (parsed->format_errors(std::cerr)) { return nullptr; }
+                if (parsed->aborted) {   // Spot returns the part read before --ABORT--
+                    std::cerr << "Error: the automaton for " << what
+                              << " is aborted (--ABORT--)\n";
+                    return nullptr;
+                }
                 if (!parsed->aut) {
                     std::cerr << "Error: no automaton found for " << what << "\n";
                 }
@@ -371,6 +380,11 @@ int main(int argc, char *argv[])
 			while (true) { // keep reading from the file as long as possible
 				parsed_aut = parser.parse(dict);
 				if (parsed_aut->format_errors(std::cerr)) { return EXIT_FAILURE; }
+				if (parsed_aut->aborted) {   // Spot returns the part read before --ABORT--
+					std::cerr << "Error: an automaton in " << input_filename
+					          << " is aborted (--ABORT--)\n";
+					return EXIT_FAILURE;
+				}
 
 				// input automaton
 				spot::twa_graph_ptr aut = parsed_aut->aut;
