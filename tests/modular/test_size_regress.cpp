@@ -20,6 +20,7 @@ spot::twa_graph_ptr complement_raw(const spot::twa_graph_ptr& aut,
         kofola::options saved = kofola::OPTIONS;
         ~options_guard() { kofola::OPTIONS = saved; }
     } guard;
+    kofola::OPTIONS.params.clear();   // do not inherit parameters of earlier tests
     kofola::OPTIONS.operation = "complement";
     kofola::OPTIONS.output_type = "tela";
     kofola::OPTIONS.params["merge_iwa"] = "yes";
@@ -104,6 +105,7 @@ spot::twa_graph_ptr complement_with(const spot::twa_graph_ptr& aut,
         kofola::options saved = kofola::OPTIONS;
         ~options_guard() { kofola::OPTIONS = saved; }
     } guard;
+    kofola::OPTIONS.params.clear();   // do not inherit parameters of earlier tests
     kofola::OPTIONS.operation = "complement";
     kofola::OPTIONS.output_type = output_type;
     kofola::OPTIONS.params["merge_iwa"] = "yes";
