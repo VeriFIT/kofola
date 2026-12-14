@@ -126,3 +126,8 @@ if(Catch2_FOUND)
 		WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/tests
 	)
 endif()
+
+# CLI tests (run by ctest / make test)
+add_test(NAME inclusion_cli
+    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/cli/test_inclusion_cli.sh
+            $<TARGET_FILE:kofola> ${CMAKE_CURRENT_SOURCE_DIR}/test_data/inclusion_cli)
