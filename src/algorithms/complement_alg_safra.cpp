@@ -310,7 +310,75 @@ bool mstate_safra::eq(const mstate& rhs) const
 
 complement_safra::complement_safra(const cmpl_info& info, unsigned part_index) :
   abstract_complement_alg(info, part_index)
-{ }
+{ // {{{
+  // Simulation-based pruning is sound only if the simulation respects the
+  // (Büchi-like) acceptance of the partition, which is guaranteed for
+  // (generalized) Büchi input automata.  On by default (params: safra-sim=no
+  // turns it off).
+  const auto& acc = this->info_.aut_->acc();
+  this->sim_prune_ = !kofola::has_value("safra-sim", "no", kofola::OPTIONS.params) &&
+    !this->info_.dir_sim_.empty() &&
+    (acc.is_buchi() || acc.is_generalized_buchi());
+
+  if (this->sim_prune_) {
+    const unsigned n = this->info_.aut_->num_states();
+    const int part = static_cast<int>(part_index);
+    this->sim_matrix_.assign(n, std::vector<bool>(n, false));
+    bool nontrivial = false;
+    for (const auto& pr : this->info_.dir_sim_) {
+      const unsigned smaller = pr.first;
+      const unsigned bigger = pr.second;
+      if (smaller == bigger || smaller >= n || bigger >= n) { continue; }
+      auto it_s = this->info_.st_to_part_map_.find(smaller);
+      auto it_b = this->info_.st_to_part_map_.find(bigger);
+      if (it_s == this->info_.st_to_part_map_.end() ||
+          it_b == this->info_.st_to_part_map_.end() ||
+          it_s->second != part || it_b->second != part) { continue; }
+      this->sim_matrix_[smaller][bigger] = true;
+      nontrivial = true;
+    }
+    if (!nontrivial) { // nothing to prune
+      this->sim_prune_ = false;
+      this->sim_matrix_.clear();
+    }
+  }
+} // complement_safra() }}}
+
+
+void complement_safra::simulation_reduce(
+  std::vector<std::pair<unsigned, int>>&  labels,
+  const std::vector<int>&                 braces) const
+{ // {{{
+  // remove label i if there is a label j s.t. j directly simulates i (both in
+  // this partition) and the nesting pattern of j is strictly older than the
+  // one of i.  The decision is taken w.r.t. the original set of labels (the
+  // relation "j sim i && j older" is transitive, so the result does not
+  // depend on the order).  Labels of states entering the partition in this
+  // step (in fresh top-level braces) are pruned in the same way.
+  std::vector<bool> remove(labels.size(), false);
+  bool any = false;
+  for (size_t a = 0; a < labels.size(); ++a) {
+    const unsigned i = labels[a].first;
+    for (size_t b = 0; b < labels.size(); ++b) {
+      if (a == b) { continue; }
+      const unsigned j = labels[b].first;
+      if (!this->sim_matrix_[i][j]) { continue; }   // j does not simulate i
+      if (compare_braces(braces, labels[b].second, labels[a].second)) {
+        remove[a] = true;
+        any = true;
+        break;
+      }
+    }
+  }
+
+  if (!any) { return; }
+  std::vector<std::pair<unsigned, int>> res;
+  res.reserve(labels.size());
+  for (size_t a = 0; a < labels.size(); ++a) {
+    if (!remove[a]) { res.push_back(labels[a]); }
+  }
+  labels = std::move(res);
+} // simulation_reduce() }}}
 
 
 mstate_set complement_safra::get_init()
@@ -467,10 +535,10 @@ mstate_col_set complement_safra::get_succ_active(
   }
   // replace the braces
   next.braces_ = braces;
-  // use simulation relation to delete states
-  // if (this->info_.options_.dir_sim) {     // TODO: check whether this is subsumed by our simulation-based pruning
-  //   simulation_reduce(next, this->info_);
-  // }
+  // use simulation relation to delete states (within the partition)
+  if (this->sim_prune_) {
+    this->simulation_reduce(next.labels_, next.braces_);
+  }
 
   // now compute the colour
   unsigned colour = determine_color(next, static_cast<int>(src_safra->st_.braces_.size()));

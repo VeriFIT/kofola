@@ -167,3 +167,13 @@ TEST_CASE("the determinization postprocessing keeps the smallest candidate", "[s
     CHECK(low_only->num_states() == 10);
     CHECK(portfolio->num_states() == 6);
 }
+
+TEST_CASE("Safra prunes tree labels simulated by an older label", "[size]") {
+    // seminator2 literature_nd_red/19: the NAC is complemented by Safra
+    auto aut = test_utils::load_automaton_from_file(dir + "safra_sim.hoa");
+    REQUIRE(aut != nullptr);
+    auto plain = complement_with(aut, {{"safra-sim", "no"}});
+    auto pruned = complement_with(aut);
+    CHECK(plain->num_states() == 9);
+    CHECK(pruned->num_states() == 8);
+}

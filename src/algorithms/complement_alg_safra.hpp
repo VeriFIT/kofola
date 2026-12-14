@@ -23,6 +23,19 @@ private:// DATA MEMBERS
   mutable int min_colour_ = INT_MAX;
   mutable int max_colour_ = -1;
 
+  /// whether within-partition direct-simulation pruning of Safra-tree labels
+  /// is enabled (default; params: safra-sim=no turns it off)
+  bool sim_prune_ = false;
+
+  /// sim_matrix_[i][j] == true iff j directly simulates i and both are in
+  /// this partition (only filled when sim_prune_ is enabled)
+  std::vector<std::vector<bool>> sim_matrix_;
+
+  /// removes from the tree labels of states of this partition that are
+  /// simulated by another state of this partition with an older brace
+  void simulation_reduce(std::vector<std::pair<unsigned, int>>& labels,
+                         const std::vector<int>& braces) const;
+
 public: // METHODS
 
   /// constructor
