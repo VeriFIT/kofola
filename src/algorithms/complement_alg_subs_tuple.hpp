@@ -31,7 +31,10 @@ namespace kofola { // {{{
 
         virtual bool use_round_robin() const override { return false; }
 
-        virtual bool use_shared_breakpoint() const override { return this->info_.shared_breakpoint_; }
+        // the subset-tuple construction keeps its own breakpoint and ignores
+        // the shared one, so its acceptance must not be merged into the
+        // shared-breakpoint colour (see #31)
+        virtual bool use_shared_breakpoint() const override { return false; }
 
         virtual spot::acc_cond get_acc_cond() override
         { return spot::acc_cond(1, spot::acc_cond::inf({0})); }
