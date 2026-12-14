@@ -59,7 +59,8 @@ is included in the language specified by `B.hoa` and prints the result to the st
 
 A and B can also be given one after the other in a single file or on the standard input
 (`cat A.hoa B.hoa | ./kofola --inclusion`). The exit code is `0` if the inclusion holds,
-`1` if it does not, and `2` on an error (e.g. a missing or malformed automaton).
+`1` if it does not, and `2` on an error (e.g. a missing, malformed or aborted (`--ABORT--`)
+automaton, an unknown option, or invalid `--params`). The other operations exit with `1` on an error.
 
 The following command determinizes the omega automaton `A.hoa` and prints the
 resulting deterministic automaton to the standard output:
@@ -109,7 +110,7 @@ The complementation and the inclusion checking might be adjusted by the followin
 | `sd_ind_sh_break` | `root`, `inf_tree` | Shared breakpoint mode for inductive TELA procedure (assumes `tela_det_alg=inductive`) |
 | `sd_ind_or_opt` | `yes`,`no`  | Enable Fin-reorganization optimization in the inductive TELA procedure (assumes `tela_det_alg=inductive`) |
 | `raw` | `yes`,`no`  | Skip the final reduction of the result by Spot (the conversion to the type requested by `--tba`/`--tgba` is still done) |
-| `show-macrostate-labels` | `yes`,`no`  | Name the states of the result by their macrostates (`--complement`, `--det`). Implies `raw=yes`. The labels are kept through a `--tba`/`--tgba` conversion when it keeps or only renumbers the states, or degeneralizes; otherwise kofola warns that they are dropped. Deterministic inputs have no macrostates and are not labelled. |
+| `show-macrostate-labels` | `yes`,`no`  | Name the states of the result by their macrostates (`--complement`, `--det`). Implies `raw=yes`. The labels are kept through a `--tba`/`--tgba` conversion when every resulting state can be mapped back to its macrostate (the conversion keeps, renumbers or removes useless states, or degeneralizes); otherwise kofola warns that they are dropped. Deterministic inputs have no macrostates and are not labelled. |
 
 ## Testing
 
