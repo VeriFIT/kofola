@@ -149,6 +149,9 @@ namespace helpers
 
         // Show Rank states in state name to help debug
         bool show_names_;
+        /// simulation-based pruning of macrostates is used for this automaton
+        /// (sim-ms-prune=yes and the automaton is not too large)
+        bool sim_prune_ = false;
 
 
     public:
