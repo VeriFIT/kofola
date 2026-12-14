@@ -1,0 +1,25 @@
+HOA: v1
+States: 8
+Start: 0
+AP: 1 "p0"
+Acceptance: 3 Inf(2) | (Fin(1) & Inf(0))
+--BODY--
+State: 0
+[t] 1
+State: 1 {2}
+[t] 5
+State: 2
+[t] 5
+State: 3
+[0] 2
+[t] 7
+State: 4 {2}
+[t] 3
+State: 5
+[t] 6
+State: 6
+[t] 3
+[t] 2
+State: 7
+[t] 4
+--END--

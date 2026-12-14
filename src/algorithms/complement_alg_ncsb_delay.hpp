@@ -83,15 +83,8 @@ inline bool mstate_ncsb::lt(const mstate& rhs) const
 class complement_ncsb_delay : public complement_ncsb 
 { // {{{
 private:
-    struct cmp{
-        bool operator()(const mstate_ncsb *const &a,
-                         const mstate_ncsb *const &b) const
-        {
-            return a->lt(*b); 
-        }
-    };
-    std::set<const mstate_ncsb*, cmp> active_mstates_;
-    std::map<const mstate_ncsb *, std::set<const mstate_ncsb *, cmp>, cmp> successors_;
+    // successors seen so far, stored by value: the macrostates themselves are
+    // owned by shared_ptrs that the caller may release (see #32)
     std::map<mstate_ncsb, std::set<mstate_ncsb>> succ_ncsb_;
 
 public: // METHODS

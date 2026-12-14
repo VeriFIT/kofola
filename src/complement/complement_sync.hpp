@@ -149,10 +149,19 @@ namespace helpers
 
         // Show Rank states in state name to help debug
         bool show_names_;
+        /// simulation-based pruning of macrostates is used for this automaton
+        /// (sim-ms-prune=yes and the automaton is not too large)
+        bool sim_prune_ = false;
 
 
     public:
         tnba_complement(const spot::twa_graph_ptr &aut, spot::scc_info& si);
+
+        // info_ refers to members of this object, so it must stay in place
+        tnba_complement(const tnba_complement&) = delete;
+        tnba_complement(tnba_complement&&) = delete;
+        tnba_complement& operator=(const tnba_complement&) = delete;
+        tnba_complement& operator=(tnba_complement&&) = delete;
 
         unsigned get_num_states();
 
@@ -440,6 +449,12 @@ namespace helpers
 
         ///
         spot::acc_cond::acc_code get_final_acc_code();
+
+        /// the number of colours used by set_acc_cond() (incl. the reserved ones)
+        unsigned get_num_colours() const { return num_colours_; }
+
+        /// the colour marking the edges of the sink state
+        static constexpr unsigned get_sink_colour() { return SINK_COLOUR; }
 
         ///
         unsigned int get_alg_vec_mincolour_at_i(unsigned i);

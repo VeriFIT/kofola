@@ -15,6 +15,8 @@
 
 #pragma once
 
+#include <cstdlib>
+#include <stdexcept>
 #include <set>
 #include <map>
 #include <vector>
@@ -239,6 +241,55 @@ namespace kofola
 		auto it = container.find(elem);
 		return it != container.end() && it->second == value;
 	}
+
+  /// true iff the result should not be reduced by Spot's postprocessor:
+  /// raw=yes, or show-macrostate-labels=yes (the postprocessor drops the
+  /// state names)
+  inline bool skip_reduction(const string_to_string_dict& params)
+  {
+    return has_value("raw", "yes", params) ||
+      has_value("show-macrostate-labels", "yes", params);
+  }
+
+  /// the keys of --params that kofola reads
+  extern const std::set<std::string> KNOWN_PARAMS;
+
+  /// parses a string with parameters of the form "key=value;flag;..."; a bare
+  /// "flag" means "flag=yes", empty segments are skipped, unknown keys produce
+  /// a warning on stderr; throws std::runtime_error on an empty or repeated key
+  string_to_string_dict parse_params(const std::string& str);
+
+  /// throws std::runtime_error if the value of the nac-alg parameter is not
+  /// one of the supported ones (subs_tup, safra)
+  inline void check_nac_alg(const string_to_string_dict& params)
+  {
+    auto it = params.find("nac-alg");
+    if (it == params.end() || it->second == "subs_tup" || it->second == "safra") {
+      return;
+    }
+    if (it->second == "rank") {
+      throw std::runtime_error("nac-alg=rank is currently not available "
+        "(supported values: subs_tup, safra)");
+    }
+    throw std::runtime_error("unknown value of nac-alg: '" + it->second +
+      "' (supported values: subs_tup, safra)");
+  }
+
+  /// exit code of kofola on an error, given the command line: 2 with
+  /// --inclusion (where 1 means "Inclusion does not hold!"), EXIT_FAILURE
+  /// (1) otherwise. It looks only at the raw arguments, so that it also
+  /// works when the command line itself cannot be parsed. The value of
+  /// --params and anything after the terminator "--" are not options.
+  inline int error_exit_code(int argc, const char* const argv[])
+  {
+    for (int i = 1; i < argc; ++i) {
+      const std::string arg = argv[i];
+      if (arg == "--") { break; }
+      if (arg == "--params") { ++i; continue; }   // its value is the next argument
+      if (arg == "--inclusion") { return 2; }
+    }
+    return EXIT_FAILURE;
+  }
 
 
   /// computes the difference of two sets

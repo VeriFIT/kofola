@@ -20,8 +20,12 @@ bool check_inclusion_kofola(const spot::twa_graph_ptr& A, const spot::twa_graph_
     REQUIRE(A != nullptr);
     REQUIRE(B != nullptr);
 
-    // Preserve caller options to avoid cross-test contamination
-    auto saved_options = kofola::OPTIONS;
+    // Preserve caller options to avoid cross-test contamination (also when
+    // the check throws)
+    struct options_guard {
+        kofola::options saved = kofola::OPTIONS;
+        ~options_guard() { kofola::OPTIONS = saved; }
+    } guard;
 
     // Configure reasonable defaults for inclusion (non-intrusive)
     // Users can adjust via OPTIONS if needed in future tests
@@ -38,11 +42,7 @@ bool check_inclusion_kofola(const spot::twa_graph_ptr& A, const spot::twa_graph_
     }
 
     kofola::inclusion_check checker(A, B);
-    bool result = checker.inclusion();
-
-    // Restore previous options
-    kofola::OPTIONS = saved_options;
-    return result;
+    return checker.inclusion();
 }
 }
 
@@ -120,4 +120,50 @@ TEST_CASE("Inclusion regressions (acceptance of A, SCC mark merging, parallel ed
             }) == expected);
         }
     }
+}
+
+TEST_CASE("Inclusion regressions for non-default parameters", "[inclusion][regression]") {
+    const std::string dir = "tests/test_data/inclusion_regress/";
+    using opts_fn = std::function<void(kofola::options&)>;
+    const std::vector<std::tuple<std::string, std::string, bool, std::string, opts_fn>> test_cases = {
+        // #37: dir_sim must not relate A states to unrelated B states
+        {"dir_sim_A.hoa", "empty_buchi.hoa", false, "dir_sim",
+            [](kofola::options& o) { o.params["dir_sim"] = "yes"; }},
+        // #38: the gfee cutoff has to take the mark entering the parent into account
+        {"gfee_A.hoa", "gfee_B.hoa", false, "gfee",
+            [](kofola::options& o) { o.params["gfee"] = "yes"; }},
+        // #55: the colours of the complement and of A must not collide
+        {"used_infs_A.hoa", "used_infs_B.hoa", false, "sh-break+inductive",
+            [](kofola::options& o) {
+                o.params["preproc_incl_B"] = "none";
+                o.params["merge_iwa"] = "no";
+                o.params["merge_det"] = "no";
+                o.params["sh-break"] = "yes";
+                o.params["tela_det_alg"] = "inductive";
+            }},
+    };
+
+    for (const auto& tc : test_cases) {
+        const auto& [a_file, b_file, expected, label, customise] = tc;
+
+        SECTION(std::string("Regression pair (") + label + "): " + a_file + " ⊆ " + b_file) {
+            auto A = test_utils::load_automaton_from_file(dir + a_file);
+            auto B = test_utils::load_automaton_from_file(dir + b_file);
+
+            CHECK(check_inclusion_kofola(A, B, customise) == expected);
+        }
+    }
+}
+
+TEST_CASE("Inclusion rejects unsupported nac-alg values", "[inclusion][regression]") {
+    // #56: the Safra-based algorithm cannot provide its acceptance condition
+    // before exploration, so the inclusion check must refuse it clearly
+    const std::string dir = "tests/test_data/inclusion_regress/";
+    auto A = test_utils::load_automaton_from_file(dir + "safra_A.hoa");
+    auto B = test_utils::load_automaton_from_file(dir + "safra_B.hoa");
+
+    CHECK_THROWS_AS(check_inclusion_kofola(A, B, [](kofola::options& o) {
+        o.params["nac-alg"] = "safra";
+    }), std::runtime_error);
+    CHECK(check_inclusion_kofola(A, B) == true);
 }

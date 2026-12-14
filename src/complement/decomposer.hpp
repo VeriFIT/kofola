@@ -16,6 +16,7 @@
 
 #include <functional>
 #include <set>
+#include <utility>
 
 #include <spot/twaalgos/hoa.hh>
 #include <spot/misc/optionmap.hh>
@@ -23,6 +24,20 @@
 
 namespace helpers
 {
+    /// order of (SCC index, SCC size) pairs in the decomposer's priority
+    /// queue: larger SCCs are popped first, SCCs of the same size by
+    /// decreasing index; a strict weak ordering (a reflexive comparator such
+    /// as <= is undefined behaviour in std::priority_queue, #57)
+    struct scc_size_order
+    {
+        bool operator()(const std::pair<unsigned, unsigned>& scc_i,
+                        const std::pair<unsigned, unsigned>& scc_j) const
+        {
+            return scc_i.second < scc_j.second ||
+                (scc_i.second == scc_j.second && scc_i.first < scc_j.first);
+        }
+    };
+
     class decomposer
     {
         private:

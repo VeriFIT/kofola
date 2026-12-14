@@ -5,6 +5,7 @@
 // Moshe Y. Vardi, Lijun Zhang: Divide-and-Conquer Determinization of Büchi
 // Automata Based on SCC Decomposition. CAV (2) 2022: 152-173
 
+#include <stdexcept>
 #include "complement_alg_safra.hpp"
 #include "safra_tree.hpp"
 
@@ -134,13 +135,14 @@ bool compare_braces(const std::vector<int>& braces, int a, int b)
 // } // simulation_reduce() }}}
 
 
-unsigned determine_color (safra_tree& next)
+/// 'topbrace' is the number of braces of the source tree: the braces with a
+/// higher index were created in this step and emit no red events
+unsigned determine_color (safra_tree& next, int topbrace)
 { // {{{
   // std::cout << "Compute the color for next: " << next.to_string() << std::endl;
   int min_dcc = INT_MAX;
   int min_acc = INT_MAX;
 
-  int topbrace = next.braces_.size();
   constexpr char is_empty = 1;
   constexpr char is_green = 2;
   std::vector<char> empty_green;
@@ -440,6 +442,8 @@ mstate_col_set complement_safra::get_succ_active(
   // New incoming states Top level is 0, if we enter the SCC, we need more
   // braces Order each entry states since each run can have accepting runs
   for (unsigned dst : reach_diff) {
+    // states of other partitions (or of no partition) are not tracked here
+    if (this->info_.st_to_part_map_.at(dst) != static_cast<int>(this->part_index_)) { continue; }
     // put them all in top brace 0
     int newb = braces.size();
     // Step A1
@@ -469,7 +473,7 @@ mstate_col_set complement_safra::get_succ_active(
   // }
 
   // now compute the colour
-  unsigned colour = determine_color(next);
+  unsigned colour = determine_color(next, static_cast<int>(src_safra->st_.braces_.size()));
   std::shared_ptr<mstate> ms(new mstate_safra(next));
 
   DEBUG_PRINT_LN("Done computing color for trans to " + ms->to_string() + ": "
@@ -486,7 +490,9 @@ mstate_col_set complement_safra::get_succ_active(
 spot::acc_cond complement_safra::get_acc_cond()
 { // {{{
   if (this->max_colour_ < 0) { // no colour was generated
-    assert(false);
+    // the colour range is only known after the state space has been explored
+    throw std::logic_error("complement_safra::get_acc_cond(): called before "
+      "any colour was generated");
   }
 
   DEBUG_PRINT_LN("max_color = " + std::to_string(this->max_colour_) +

@@ -17,6 +17,8 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+#include "util.hpp"
+#include <iostream>
 #include "helpers.hpp"
 
 #include <vector>
@@ -493,3 +495,66 @@ namespace kofola
     }
   }
 }
+
+namespace kofola
+{ // {{{
+
+/// the keys of --params that kofola reads
+const std::set<std::string> KNOWN_PARAMS = {
+	"det_based_on_iadac", "dir_sim", "early_plus_sim", "early_sim", "gfee",
+	"low_red_interm", "merge_det", "merge_iwa", "nac-alg", "ncsb-delay",
+	"postponed", "preproc_incl_A", "preproc_incl_B", "raw", "saturate",
+	"sd_ind_or_opt", "sd_ind_sh_break", "sh-break", "show-macrostate-labels",
+	"sim-ms-prune", "tela", "tela_det_alg",
+};
+
+/// parse string with parameters of the form "key=value;flag;..."; a bare
+/// "flag" means "flag=yes"; empty segments are skipped; throws
+/// std::runtime_error on an empty or a repeated key
+string_to_string_dict parse_params(const std::string& str)
+{ // {{{
+	DEBUG_PRINT_LN("parameter string: " + str);
+
+	string_to_string_dict res;
+	std::string tmp_str = str_trim(str);
+	while (!tmp_str.empty()) {
+		auto delim_pos = tmp_str.find(";");
+		std::string one_param = str_trim(tmp_str.substr(0, delim_pos));
+		if (std::string::npos == delim_pos) {
+			tmp_str = "";
+		} else {
+			tmp_str = str_trim(tmp_str.substr(delim_pos + 1));
+		}
+
+		DEBUG_PRINT_LN("parameter: " + one_param);
+		if (one_param.empty()) { continue; }   // e.g. "a;;b" or a trailing ';'
+
+		std::string key;
+		std::string value;
+		auto eq_pos = one_param.find("=");
+		if (std::string::npos == eq_pos) {   // a flag
+			key = one_param;
+			value = "yes";
+		} else {
+			key = str_trim(one_param.substr(0, eq_pos));
+			value = str_trim(one_param.substr(eq_pos + 1));
+		}
+
+		DEBUG_PRINT_LN("parameter key = " + key + ", value = " + value);
+		if (key.empty()) {
+			throw std::runtime_error("missing parameter name in \'" + one_param + "\'");
+		}
+		if (KNOWN_PARAMS.count(key) == 0) {
+			std::cerr << "kofola: warning: unknown parameter \'" << key << "\' is ignored\n";
+		}
+		auto it_bool_pair = res.insert({key, value});
+		if (!it_bool_pair.second) {
+			throw std::runtime_error("an attempt to redefine parameter \'" + key +
+				"\' with \'" + value + "\'");
+		}
+	}
+
+	return res;
+} // parse_params() }}}
+
+} // kofola }}}

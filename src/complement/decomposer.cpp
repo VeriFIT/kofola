@@ -34,17 +34,9 @@ decomposer::run(bool nonacc_pred, bool merge_iwa, bool merge_det)
 
     std::vector<bool> reach_sccs = find_scc_paths(si);
 
-    struct pair_compare
-    {
-        // reverse order
-        bool operator()(std::pair<unsigned, unsigned> scc_i, std::pair<unsigned, unsigned> scc_j) const
-        {
-            return scc_i.second <= scc_j.second;
-        }
-    };
     // first deal with SCCs with large numbers
     // SCC with more states gets priority to decompose
-    std::priority_queue<std::pair<unsigned, unsigned>, std::vector<std::pair<unsigned, unsigned>>, pair_compare> scclist;
+    std::priority_queue<std::pair<unsigned, unsigned>, std::vector<std::pair<unsigned, unsigned>>, scc_size_order> scclist;
     std::set<unsigned> iw_sccs;
     std::set<unsigned> det_sccs;
     auto scc_types = get_scc_types(si);

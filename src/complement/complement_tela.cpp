@@ -14,6 +14,11 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 // kofola
+#include <algorithm>
+#include <iostream>
+#include <map>
+#include <spot/twaalgos/cleanacc.hh>
+#include <spot/twaalgos/sccfilter.hh>
 #include "complement_tela.hpp"
 #include "../util/util.hpp"
 #include "decomposer.hpp"
@@ -39,34 +44,247 @@ spot::twa_graph_ptr kofola::complement_deterministic(const spot::twa_graph_ptr& 
 	return apply_postprocessing(complete_aut, aut);
 }
 
+namespace {
+const std::vector<std::string>* state_names(const spot::const_twa_graph_ptr& aut)
+{
+	return aut->get_named_prop<std::vector<std::string>>("state-names");
+}
+
+/// for every state 's' of 'aut', the label of the edges to each successor
+/// (parallel edges merged, colours ignored)
+std::map<unsigned, bdd> succ_labels(const spot::const_twa_graph_ptr& aut, unsigned s)
+{
+	std::map<unsigned, bdd> res;
+	for (const auto& t : aut->out(s)) {
+		auto it = res.emplace(t.dst, bddfalse).first;
+		it->second |= t.cond;
+	}
+	return res;
+}
+
+/// true iff 'orig' maps every state of 'to' to a state of 'from' such that
+/// the initial states correspond and every edge of 'to' (colours ignored) is
+/// covered by the edges of 'from' between the images of its endpoints, i.e.,
+/// the name of the image is a correct label of the state of 'to'
+bool is_projection(const spot::const_twa_graph_ptr& from,
+                   const spot::const_twa_graph_ptr& to,
+                   const std::vector<unsigned>& orig)
+{
+	if (orig.size() < to->num_states()) { return false; }
+	for (unsigned s = 0; s < to->num_states(); ++s) {
+		if (orig[s] >= from->num_states()) { return false; }
+	}
+	if (orig[to->get_init_state_number()] != from->get_init_state_number()) { return false; }
+
+	for (unsigned s = 0; s < to->num_states(); ++s) {
+		auto labels = succ_labels(from, orig[s]);
+		for (const auto& t : to->out(s)) {
+			auto it = labels.find(orig[t.dst]);
+			if (it == labels.end() || !bdd_implies(t.cond, it->second)) { return false; }
+		}
+	}
+	return true;
+}
+}
+
+bool kofola::labels_requested()
+{
+	return kofola::skip_reduction(kofola::OPTIONS.params);
+}
+
+/// copies the state names (show-macrostate-labels) of 'from' to 'to', a
+/// transformed version of 'from': either via the original-states property of
+/// 'to' (if it is a valid mapping to the states of 'from', see
+/// is_projection()), or directly when 'to' has the same states and edges
+/// (ignoring colours) as 'from', possibly renumbered
+bool kofola::keep_state_names(const spot::const_twa_graph_ptr& from,
+                              const spot::twa_graph_ptr& to)
+{
+	auto names = state_names(from);
+	if (!names || from == to) { return true; }
+
+	// the name of a state of 'from' ('names' may be shorter than the number of
+	// states, the missing names are empty)
+	auto name = [&](unsigned s) { return s < names->size() ? (*names)[s] : std::string(); };
+	auto set_names = [&](const std::vector<unsigned>& orig) {
+		auto* new_names = new std::vector<std::string>(to->num_states());
+		for (unsigned s = 0; s < to->num_states(); ++s) { (*new_names)[s] = name(orig[s]); }
+		to->set_named_prop("state-names", new_names);
+		return true;
+	};
+
+	auto orig = to->get_named_prop<std::vector<unsigned>>("original-states");
+	if (orig && is_projection(from, to, *orig)) { return set_names(*orig); }
+
+	const unsigned n = from->num_states();
+	if (n != to->num_states()) { return false; }
+
+	// 1) the states were kept as they are (e.g. only the acceptance changed)
+	bool same = from->get_init_state_number() == to->get_init_state_number();
+	for (unsigned s = 0; same && s < n; ++s) {
+		same = (succ_labels(from, s) == succ_labels(to, s));
+	}
+	if (same) {
+		to->set_named_prop("state-names", new std::vector<std::string>(*names));
+		return true;
+	}
+
+	// 2) the states were renumbered: match them by walking both automata from
+	// the initial state along edges with the same label; this needs the labels
+	// of different successors of a state to differ (e.g. deterministic
+	// automata) and succeeds only for a bijection that preserves all edges
+	const unsigned none = -1U;
+	std::vector<unsigned> map_to(n, none), map_from(n, none);
+	std::vector<unsigned> todo;
+	same = true;
+	auto match = [&](unsigned s, unsigned t) {
+		if (map_to[s] == none && map_from[t] == none) {
+			map_to[s] = t; map_from[t] = s; todo.push_back(s);
+		} else if (map_to[s] != t) {
+			same = false;
+		}
+	};
+	match(from->get_init_state_number(), to->get_init_state_number());
+	while (same && !todo.empty()) {
+		unsigned s = todo.back();
+		todo.pop_back();
+		auto l_from = succ_labels(from, s);
+		auto l_to = succ_labels(to, map_to[s]);
+		if (l_from.size() != l_to.size()) { same = false; break; }
+		for (const auto& [d, cond] : l_from) {
+			unsigned found = none;
+			for (const auto& [d2, cond2] : l_to) {
+				if (cond2 == cond) {
+					if (found != none) { same = false; }   // ambiguous
+					found = d2;
+				}
+			}
+			if (found == none) { same = false; }
+			if (!same) { break; }
+			match(d, found);
+		}
+	}
+	// every state of 'to' has to be matched (unreachable ones are not)
+	for (unsigned t = 0; same && t < n; ++t) { same = (map_from[t] != none); }
+	if (!same) { return false; }
+	return set_names(map_from);
+}
+
+spot::twa_graph_ptr kofola::run_keeping_names(spot::postprocessor& p,
+                                              const spot::twa_graph_ptr& aut)
+{
+	auto names = state_names(aut);
+	if (!labels_requested() || !names) { return p.run(aut); }
+
+	auto identity = [](unsigned n) {
+		auto* res = new std::vector<unsigned>(n);
+		for (unsigned s = 0; s < n; ++s) { (*res)[s] = s; }
+		return res;
+	};
+
+	// The result's "original-states" maps its states to those of the automaton
+	// that the degeneralization starts from.  Spot's scc_filter() and
+	// degeneralize() compose an existing property with their own mapping, but
+	// other steps of the postprocessor drop it, so the mapping may refer to an
+	// intermediate automaton.  The postprocessor removes the useless states
+	// first, which renumbers the states; this is done here, so the steps that
+	// follow typically keep the states of 'in' and the mapping refers to 'in'
+	// (keep_state_names() checks that it does).
+	auto cpy = spot::make_twa_graph(aut, spot::twa::prop_set::all());
+	cpy->set_named_prop("original-states", identity(aut->num_states()));
+	spot::twa_graph_ptr in = spot::scc_filter(cpy, true);
+	auto filtered = in->get_named_prop<std::vector<unsigned>>("original-states");
+	if (filtered && is_projection(aut, in, *filtered)) {
+		auto* in_names = new std::vector<std::string>(in->num_states());
+		for (unsigned s = 0; s < in->num_states(); ++s) {
+			unsigned o = (*filtered)[s];
+			(*in_names)[s] = (o < names->size()) ? (*names)[o] : std::string();
+		}
+		in->set_named_prop("state-names", in_names);
+		in->set_named_prop("original-states", identity(in->num_states()));
+	} else {   // not expected: Spot's scc_filter() did not keep the mapping
+		in = aut;
+	}
+
+	spot::twa_graph_ptr res = p.run(in);
+	// names that Spot may have carried over unchecked are dropped as well
+	if (!keep_state_names(in, res)) {
+		res->set_named_prop("state-names", nullptr);
+	}
+	if (res != aut) { res->set_named_prop("original-states", nullptr); }
+	return res;
+}
+
+void kofola::warn_if_labels_dropped(const spot::const_twa_graph_ptr& aut,
+                                    const spot::const_twa_graph_ptr& res)
+{
+	if (labels_requested() && state_names(aut) && !state_names(res)) {
+		std::cerr << "kofola: warning: the conversion to the requested output type "
+			"created new states, the macrostate labels are dropped\n";
+	}
+}
+
+/// converts 'aut' to the output type requested by --tba/--tgba (if any)
+/// without trying to reduce it
+spot::twa_graph_ptr kofola::convert_to_output_type(const spot::twa_graph_ptr& aut, bool warn)
+{
+	const bool want_buchi = ("buchi" == kofola::OPTIONS.output_type);
+	const bool want_tgba = ("tgba" == kofola::OPTIONS.output_type);
+	if ((!want_buchi && !want_tgba) ||
+		(want_buchi && aut->acc().is_buchi()) ||
+		(want_tgba && aut->acc().is_generalized_buchi())) {
+		return aut;
+	}
+
+	// often only unused or redundant colours are in the way: removing them
+	// keeps the states (and their names)
+	auto cleaned = spot::make_twa_graph(aut, spot::twa::prop_set::all());
+	spot::cleanup_acceptance_here(cleaned);
+	if ((want_buchi && cleaned->acc().is_buchi()) ||
+		(want_tgba && cleaned->acc().is_generalized_buchi())) {
+		if (labels_requested()) { keep_state_names(aut, cleaned); }
+		if (warn) { warn_if_labels_dropped(aut, cleaned); }
+		return cleaned;
+	}
+
+	spot::option_map opts;   // only convert the acceptance, do not reduce
+	opts.set("simul", 0);
+	opts.set("ba-simul", 0);
+	spot::postprocessor p(&opts);
+	p.set_type(want_buchi ? spot::postprocessor::Buchi : spot::postprocessor::GeneralizedBuchi);
+	p.set_level(spot::postprocessor::Low);
+	spot::twa_graph_ptr result = run_keeping_names(p, aut);
+
+	if (warn) { warn_if_labels_dropped(aut, result); }
+	return result;
+}
+
 spot::twa_graph_ptr kofola::apply_postprocessing(const spot::twa_graph_ptr& aut, const spot::twa_graph_ptr& original_aut)
 {
 	spot::twa_graph_ptr result = aut;
-	
+
 	// postprocessing  TODO: should also consider other options
-	if (!kofola::has_value("raw", "yes", kofola::OPTIONS.params)) {
+	// (for automata with many APs the reduction times out)
+	if (!kofola::skip_reduction(kofola::OPTIONS.params) &&
+		is_post_reduction_suitable(original_aut)) {
 		spot::postprocessor p_post;
 		if ("buchi" == kofola::OPTIONS.output_type) {
 			p_post.set_type(spot::postprocessor::Buchi);
-		}
-        else if("tgba" == kofola::OPTIONS.output_type) {
-            p_post.set_type(spot::postprocessor::GeneralizedBuchi);
-        } else {
+		} else if ("tgba" == kofola::OPTIONS.output_type) {
+			p_post.set_type(spot::postprocessor::GeneralizedBuchi);
+		} else if (result->num_states() < 2000) {
+			// the default output type: the reduction works on TGBA
+			p_post.set_type(spot::postprocessor::GeneralizedBuchi);
+		} else {
 			p_post.set_type(spot::postprocessor::Generic);
 		}
+		p_post.set_level(spot::postprocessor::Low);
 
-		// for automata with many APs the reduction timeoutes
-		if(is_post_reduction_suitable(original_aut)) {
-			if(result->num_states() < 2000) {
-				p_post.set_type(spot::postprocessor::GeneralizedBuchi);
-			} 
-			p_post.set_level(spot::postprocessor::Low);
-			
-			result = p_post.run(result);
-		}
+		result = p_post.run(result);
 	}
 
-	return result;
+	// --tba/--tgba have to be honoured even if the reduction was skipped
+	return convert_to_output_type(result);
 }
 
 spot::twa_graph_ptr kofola::complement_tela(const spot::twa_graph_ptr& aut)
@@ -84,6 +302,17 @@ spot::twa_graph_ptr kofola::complement_tela(const spot::twa_graph_ptr& aut)
 	spot::scc_info scc(aut_reduced, spot::scc_info_options::ALL);
 
 	if (kofola::has_value("postponed", "yes", kofola::OPTIONS.params)) { // postponed procedure
+		// The decomposer copies the marks of the input and interprets them as
+		// Büchi (set_buchi()), so the input has to be a TBA (see #33).
+		if (!aut_reduced->acc().is_buchi()) {
+			spot::postprocessor p_tba;
+			p_tba.set_type(spot::postprocessor::Buchi);
+			p_tba.set_level(spot::postprocessor::Low);
+			aut_reduced = p_tba.run(aut_reduced);
+			spot::scc_info scc_tba(aut_reduced, spot::scc_info_options::ALL);
+			scc = scc_tba;
+		}
+
 		// saturation
 		if (kofola::has_value("saturate", "yes", kofola::OPTIONS.params)) {
 			aut_reduced = kofola::saturate(aut_reduced, scc);
@@ -105,12 +334,29 @@ spot::twa_graph_ptr kofola::complement_tela(const spot::twa_graph_ptr& aut)
 			p_pre.set_type(spot::postprocessor::Buchi);
 			p_pre.set_level(spot::postprocessor::High);
 
-			spot::postprocessor p_post;
-			p_post.set_type(spot::postprocessor::Generic);
-			if (kofola::has_value("low_red_interm", "yes", kofola::OPTIONS.params)) {
-				p_post.set_level(spot::postprocessor::Low);
-			} else {
-				p_post.set_level(spot::postprocessor::High);
+			// Spot's simulation-based transition pruning can take extremely long
+			// on the intermediate complements and products (see #45), so it is
+			// disabled for the reductions between the steps
+			spot::option_map post_opts;
+			post_opts.set("simul-trans-pruning", 0);
+			spot::postprocessor p_post(&post_opts);
+			// The automaton that is returned gets transition pruning back, but
+			// with a lower limit on the number of simulation classes than
+			// Spot's default (512): the final product of the #45 input
+			// (197 states) has ~103 classes, and pruning it does not finish in
+			// minutes, while with the limit at <= 100 it takes a fraction of a
+			// second.  The limit is a heuristic: pruning only makes the result
+			// smaller, so skipping it never affects correctness.
+			spot::option_map final_opts;
+			final_opts.set("simul-trans-pruning", 64);
+			spot::postprocessor p_final(&final_opts);
+			for (spot::postprocessor* p : {&p_post, &p_final}) {
+				p->set_type(spot::postprocessor::Generic);
+				if (kofola::has_value("low_red_interm", "yes", kofola::OPTIONS.params)) {
+					p->set_level(spot::postprocessor::Low);
+				} else {
+					p->set_level(spot::postprocessor::High);
+				}
 			}
 
 			// comparison for priority queue - smallest automata should be at top
@@ -128,9 +374,9 @@ spot::twa_graph_ptr kofola::complement_tela(const spot::twa_graph_ptr& aut)
 				spot::scc_info part_scc(aut_preprocessed, spot::scc_info_options::ALL);
 
 				auto res = kofola::complement_sync(aut_preprocessed);
-				// postprocessing for each automaton
+				// postprocessing for each automaton (the only one is the result)
 				// part_res.push_back(p_post.run(dec_aut));
-				aut_queue.push(p_post.run(res));
+				aut_queue.push(decomposed.size() == 1 ? p_final.run(res) : p_post.run(res));
 			}
 
 			assert(!aut_queue.empty());
@@ -142,11 +388,12 @@ spot::twa_graph_ptr kofola::complement_tela(const spot::twa_graph_ptr& aut)
 				aut_queue.pop();
 				DEBUG_PRINT_LN("second_aut size = " + std::to_string(second_aut->num_states()));
 				auto result = spot::product(first_aut, second_aut);
-				result = p_post.run(result);
+				// the last product is the result
+				result = aut_queue.empty() ? p_final.run(result) : p_post.run(result);
 				aut_queue.push(result);
 			}
 
-			return aut_queue.top();
+			return convert_to_output_type(aut_queue.top());
 		} else {
 			assert(false);
 		}

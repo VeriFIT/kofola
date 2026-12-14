@@ -57,6 +57,11 @@ is included in the language specified by `B.hoa` and prints the result to the st
 ./kofola A.hoa B.hoa --inclusion
 ```
 
+A and B can also be given one after the other in a single file or on the standard input
+(`cat A.hoa B.hoa | ./kofola --inclusion`). The exit code is `0` if the inclusion holds,
+`1` if it does not, and `2` on an error (e.g. a missing, malformed or aborted (`--ABORT--`)
+automaton, an unknown option, or invalid `--params`). The other operations exit with `1` on an error.
+
 The following command determinizes the omega automaton `A.hoa` and prints the
 resulting deterministic automaton to the standard output:
 
@@ -84,7 +89,7 @@ In order to get a program help, run
 
 ## Parameters
 
-The complementation and the inclusion checking might be adjusted by the following key-value parameters passed as `--params='key1=val1;key2=val2'`:
+The complementation and the inclusion checking might be adjusted by the following key-value parameters passed as `--params='key1=val1;key2=val2'`. A bare key (e.g. `--params='raw'`) means `key=yes`, empty segments are ignored, a repeated or empty key is an error, and an unknown key produces a warning:
 
 | Key         | Value           | Description     |
 | :---        | :---            | :---            |
@@ -92,7 +97,7 @@ The complementation and the inclusion checking might be adjusted by the followin
 | `merge_det` | `yes`,`no`  | Merge deterministic components for the synchronous construction (default `yes`, but `no` for `--det`: the determinization needs one block of colours per state of a partition, so merging wastes Spot's colour budget) |
 | `preproc_incl_A` | `low`,`medium`,`high`  | Level of preprocessing applied on the first automaton (`--inclusion` only) |
 | `preproc_incl_B` | `low`,`medium`,`high`  | Level of preprocessing applied on the second automaton (`--inclusion` only) |
-| `nac-alg` | `subs_tup`  | Algorithm applied on nondeterministic accepting components. `subs_tup` = subset tuple construction (default for `--inclusion`). If not specified otherwise, complementation may use determinization-based construction. |
+| `nac-alg` | `subs_tup`, `safra`  | Algorithm applied on nondeterministic accepting components. `subs_tup` = subset tuple construction (default for `--inclusion`, and the only value `--inclusion` accepts), `safra` = determinization-based construction (default for `--complement`). Other values are rejected. |
 | `postponed` | `yes`,`no`  | Use postponed construction instead the synchronous one (`--complement` only) |
 | `dir_sim` | `yes`,`no`  | Use direct simulation for macrostate pruning |
 | `sim-ms-prune` | `yes`,`no`  | Use simulation-based pruning of macrostates during complementation (default: `yes`; may auto-disable for very large automata) |
@@ -104,6 +109,8 @@ The complementation and the inclusion checking might be adjusted by the followin
 | `tela_det_alg` | `inductive`, `dnf-tela` | Algorithm selection for complementing deterministic TELA components (default `dnf-tela`) | 
 | `sd_ind_sh_break` | `root`, `inf_tree` | Shared breakpoint mode for inductive TELA procedure (assumes `tela_det_alg=inductive`) |
 | `sd_ind_or_opt` | `yes`,`no`  | Enable Fin-reorganization optimization in the inductive TELA procedure (assumes `tela_det_alg=inductive`) |
+| `raw` | `yes`,`no`  | Skip the final reduction of the result by Spot (the conversion to the type requested by `--tba`/`--tgba` is still done) |
+| `show-macrostate-labels` | `yes`,`no`  | Name the states of the result by their macrostates (`--complement`, `--det`). Implies `raw=yes`. The labels are kept through a `--tba`/`--tgba` conversion when every resulting state can be mapped back to its macrostate (the conversion keeps, renumbers or removes useless states, or degeneralizes); otherwise kofola warns that they are dropped. Deterministic inputs have no macrostates and are not labelled. |
 
 ## Testing
 

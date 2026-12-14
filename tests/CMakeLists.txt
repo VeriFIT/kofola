@@ -62,6 +62,11 @@ set(TEST_SOURCES
     tela/test_create_partitions.cpp
     modular/test_complement_modular.cpp
     modular/test_scc_types.cpp
+    modular/test_sh_break.cpp
+    modular/test_crash_regress.cpp
+    modular/test_output_type.cpp
+    modular/test_params.cpp
+    modular/test_size_regress.cpp
     inclusion/test_inclusion.cpp
     determinization/test_determinize_tela.cpp
     determinization/test_iadacs_acc_cond.cpp
@@ -122,3 +127,8 @@ if(Catch2_FOUND)
 		WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/tests
 	)
 endif()
+
+# CLI tests (run by ctest / make test)
+add_test(NAME inclusion_cli
+    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/cli/test_inclusion_cli.sh
+            $<TARGET_FILE:kofola> ${CMAKE_CURRENT_SOURCE_DIR}/test_data/inclusion_cli)

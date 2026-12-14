@@ -1,0 +1,15 @@
+HOA: v1
+States: 4
+Start: 0
+AP: 1 "a"
+Acceptance: 1 Inf(0)
+--BODY--
+State: 0
+[t] 3
+State: 1 {0}
+[t] 1
+State: 2
+[t] 1
+State: 3 {0}
+[t] 2
+--END--
