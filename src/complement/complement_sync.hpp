@@ -157,6 +157,12 @@ namespace helpers
     public:
         tnba_complement(const spot::twa_graph_ptr &aut, spot::scc_info& si);
 
+        // info_ refers to members of this object, so it must stay in place
+        tnba_complement(const tnba_complement&) = delete;
+        tnba_complement(tnba_complement&&) = delete;
+        tnba_complement& operator=(const tnba_complement&) = delete;
+        tnba_complement& operator=(tnba_complement&&) = delete;
+
         unsigned get_num_states();
 
         std::unique_ptr<kofola::cmpl_info> get_cmpl_info() { 

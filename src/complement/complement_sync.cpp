@@ -531,7 +531,7 @@ namespace helpers {
                 DEBUG_PRINT_LN("wrong scc");
                 continue;
             }
-            for (unsigned dst: reach_vec[st_scc_index]) {
+            for (unsigned dst: reach_vec[st]) {
                 unsigned dst_scc_index = si.scc_of(dst);
                 auto it_bool_pair = scc_to_pred_sccs_map.insert(
                         {dst_scc_index, {st_scc_index}});
