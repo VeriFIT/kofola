@@ -52,6 +52,10 @@ TEST_CASE("complementation regressions for crashes and memory errors", "[crash][
         {"postponed_subs_tup.hoa", {{"postponed", "yes"}, {"nac-alg", "subs_tup"}}},
         // #39: out-of-bounds write in the IADAC run mapping (default params)
         {"iadac_overflow.hoa", {}},
+        // #40: a trivial SCC visited at several times feeds an IADAC more
+        // runs than its own size (used to abort with "runs bound exceeded")
+        {"iadac_runs_bound_trivial.hoa", {}},
+        {"iadac_runs_bound_trivial.hoa", {{"det_based_on_iadac", "yes"}}},
     };
 
     for (const auto& [file, params] : test_cases) {
@@ -113,4 +117,15 @@ TEST_CASE("the decomposer orders SCCs by a strict weak ordering", "[regression]"
     std::vector<unsigned> order;
     while (!q.empty()) { order.push_back(q.top().first); q.pop(); }
     CHECK(order == std::vector<unsigned>{1, 4, 2, 0, 3});
+}
+
+TEST_CASE("IADACs determinization with runs entering through a trivial SCC at several times", "[crash][regression][determinize]") {
+    // #40: the bound capped the runs of a trivial SCC at 1 before multiplying
+    // them into its successors, although the SCC is visited at several times
+    auto aut = test_utils::load_automaton_from_file(dir + "iadac_runs_bound_trivial.hoa");
+    REQUIRE(aut != nullptr);
+    with_params("determinize", {{"det_based_on_iadac", "yes"}}, [&]() {
+        CHECK(test_utils::test_determinize_equivalence(aut) ==
+              test_utils::determinize_check::passed);
+    });
 }
