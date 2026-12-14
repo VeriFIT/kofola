@@ -340,11 +340,23 @@ spot::twa_graph_ptr kofola::complement_tela(const spot::twa_graph_ptr& aut)
 			spot::option_map post_opts;
 			post_opts.set("simul-trans-pruning", 0);
 			spot::postprocessor p_post(&post_opts);
-			p_post.set_type(spot::postprocessor::Generic);
-			if (kofola::has_value("low_red_interm", "yes", kofola::OPTIONS.params)) {
-				p_post.set_level(spot::postprocessor::Low);
-			} else {
-				p_post.set_level(spot::postprocessor::High);
+			// The automaton that is returned gets transition pruning back, but
+			// with a lower limit on the number of simulation classes than
+			// Spot's default (512): the final product of the #45 input
+			// (197 states) has ~103 classes, and pruning it does not finish in
+			// minutes, while with the limit at <= 100 it takes a fraction of a
+			// second.  The limit is a heuristic: pruning only makes the result
+			// smaller, so skipping it never affects correctness.
+			spot::option_map final_opts;
+			final_opts.set("simul-trans-pruning", 64);
+			spot::postprocessor p_final(&final_opts);
+			for (spot::postprocessor* p : {&p_post, &p_final}) {
+				p->set_type(spot::postprocessor::Generic);
+				if (kofola::has_value("low_red_interm", "yes", kofola::OPTIONS.params)) {
+					p->set_level(spot::postprocessor::Low);
+				} else {
+					p->set_level(spot::postprocessor::High);
+				}
 			}
 
 			// comparison for priority queue - smallest automata should be at top
@@ -362,9 +374,9 @@ spot::twa_graph_ptr kofola::complement_tela(const spot::twa_graph_ptr& aut)
 				spot::scc_info part_scc(aut_preprocessed, spot::scc_info_options::ALL);
 
 				auto res = kofola::complement_sync(aut_preprocessed);
-				// postprocessing for each automaton
+				// postprocessing for each automaton (the only one is the result)
 				// part_res.push_back(p_post.run(dec_aut));
-				aut_queue.push(p_post.run(res));
+				aut_queue.push(decomposed.size() == 1 ? p_final.run(res) : p_post.run(res));
 			}
 
 			assert(!aut_queue.empty());
@@ -376,7 +388,8 @@ spot::twa_graph_ptr kofola::complement_tela(const spot::twa_graph_ptr& aut)
 				aut_queue.pop();
 				DEBUG_PRINT_LN("second_aut size = " + std::to_string(second_aut->num_states()));
 				auto result = spot::product(first_aut, second_aut);
-				result = p_post.run(result);
+				// the last product is the result
+				result = aut_queue.empty() ? p_final.run(result) : p_post.run(result);
 				aut_queue.push(result);
 			}
 
