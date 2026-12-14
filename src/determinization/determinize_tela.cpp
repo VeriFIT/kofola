@@ -578,11 +578,14 @@ namespace kofola
 
         if (!reduce && !want_type) { return det; }
 
+        // the warning that the macrostate labels are lost is only given for
+        // the automaton that is returned, not for the discarded attempts
         if (!reduce) {   // try the conversion that keeps the states (and names)
-            spot::twa_graph_ptr conv = kofola::convert_to_output_type(det);
+            spot::twa_graph_ptr conv = kofola::convert_to_output_type(det, false);
             if (spot::is_deterministic(conv) &&
                 ((want_buchi && conv->acc().is_buchi()) ||
                  (want_tgba && conv->acc().is_generalized_buchi()))) {
+                kofola::warn_if_labels_dropped(det, conv);
                 return conv;
             }
         }
@@ -619,17 +622,17 @@ namespace kofola
             }
 
             try {
-                auto post = p.run(det);
-                if (spot::is_deterministic(post)) {
-                    kofola::keep_state_names(det, post);
-                    return post;
-                }
+                auto post = kofola::run_keeping_names(p, det);
+                if (spot::is_deterministic(post)) { return post; }
             }
             catch (const std::runtime_error&) { }
             return nullptr;
         };
 
-        if (auto post = postprocess(reduce)) { return post; }
+        if (auto post = postprocess(reduce)) {
+            kofola::warn_if_labels_dropped(det, post);
+            return post;
+        }
 
         if (want_type) {
             // Without the simulations, the conversion to (generalized) Büchi
@@ -639,7 +642,10 @@ namespace kofola
             // over raw=yes and the size heuristic, so retry with them - only
             // now, as they may be expensive.
             if (!reduce) {
-                if (auto post = postprocess(true)) { return post; }
+                if (auto post = postprocess(true)) {
+                    kofola::warn_if_labels_dropped(det, post);
+                    return post;
+                }
             }
 
             throw std::runtime_error(std::string("Spot could not produce a "

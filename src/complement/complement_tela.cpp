@@ -18,6 +18,7 @@
 #include <iostream>
 #include <map>
 #include <spot/twaalgos/cleanacc.hh>
+#include <spot/twaalgos/sccfilter.hh>
 #include "complement_tela.hpp"
 #include "../util/util.hpp"
 #include "decomposer.hpp"
@@ -43,51 +44,80 @@ spot::twa_graph_ptr kofola::complement_deterministic(const spot::twa_graph_ptr& 
 	return apply_postprocessing(complete_aut, aut);
 }
 
+namespace {
+const std::vector<std::string>* state_names(const spot::const_twa_graph_ptr& aut)
+{
+	return aut->get_named_prop<std::vector<std::string>>("state-names");
+}
+
+/// for every state 's' of 'aut', the label of the edges to each successor
+/// (parallel edges merged, colours ignored)
+std::map<unsigned, bdd> succ_labels(const spot::const_twa_graph_ptr& aut, unsigned s)
+{
+	std::map<unsigned, bdd> res;
+	for (const auto& t : aut->out(s)) {
+		auto it = res.emplace(t.dst, bddfalse).first;
+		it->second |= t.cond;
+	}
+	return res;
+}
+
+/// true iff 'orig' maps every state of 'to' to a state of 'from' such that
+/// the initial states correspond and every edge of 'to' (colours ignored) is
+/// covered by the edges of 'from' between the images of its endpoints, i.e.,
+/// the name of the image is a correct label of the state of 'to'
+bool is_projection(const spot::const_twa_graph_ptr& from,
+                   const spot::const_twa_graph_ptr& to,
+                   const std::vector<unsigned>& orig)
+{
+	if (orig.size() < to->num_states()) { return false; }
+	for (unsigned s = 0; s < to->num_states(); ++s) {
+		if (orig[s] >= from->num_states()) { return false; }
+	}
+	if (orig[to->get_init_state_number()] != from->get_init_state_number()) { return false; }
+
+	for (unsigned s = 0; s < to->num_states(); ++s) {
+		auto labels = succ_labels(from, orig[s]);
+		for (const auto& t : to->out(s)) {
+			auto it = labels.find(orig[t.dst]);
+			if (it == labels.end() || !bdd_implies(t.cond, it->second)) { return false; }
+		}
+	}
+	return true;
+}
+}
+
+bool kofola::labels_requested()
+{
+	return kofola::skip_reduction(kofola::OPTIONS.params);
+}
+
 /// copies the state names (show-macrostate-labels) of 'from' to 'to', a
 /// transformed version of 'from': either via the original-states property of
-/// 'to', or directly when 'to' has the same states and edges (ignoring
-/// colours) as 'from'; otherwise prints a warning that the names are lost
-namespace {
-void warn_names_lost()
-{
-	std::cerr << "kofola: warning: the conversion to the requested output type "
-		"created new states, the macrostate labels are dropped\n";
-}
-}
-
-void kofola::keep_state_names(const spot::const_twa_graph_ptr& from,
+/// 'to' (if it is a valid mapping to the states of 'from', see
+/// is_projection()), or directly when 'to' has the same states and edges
+/// (ignoring colours) as 'from', possibly renumbered
+bool kofola::keep_state_names(const spot::const_twa_graph_ptr& from,
                               const spot::twa_graph_ptr& to)
 {
-	auto names = from->get_named_prop<std::vector<std::string>>("state-names");
-	if (!names || from == to) { return; }
+	auto names = state_names(from);
+	if (!names || from == to) { return true; }
 
-	auto* new_names = new std::vector<std::string>(to->num_states());
-	auto orig = to->get_named_prop<std::vector<unsigned>>("original-states");
-	if (orig) {
-		for (unsigned i = 0; i < to->num_states() && i < orig->size(); ++i) {
-			if ((*orig)[i] < names->size()) { (*new_names)[i] = (*names)[(*orig)[i]]; }
-		}
+	// the name of a state of 'from' ('names' may be shorter than the number of
+	// states, the missing names are empty)
+	auto name = [&](unsigned s) { return s < names->size() ? (*names)[s] : std::string(); };
+	auto set_names = [&](const std::vector<unsigned>& orig) {
+		auto* new_names = new std::vector<std::string>(to->num_states());
+		for (unsigned s = 0; s < to->num_states(); ++s) { (*new_names)[s] = name(orig[s]); }
 		to->set_named_prop("state-names", new_names);
-		return;
-	}
-
-	// for every state, the label of the edges to each successor (parallel
-	// edges merged, colours ignored)
-	auto succ_labels = [](const spot::const_twa_graph_ptr& aut, unsigned s) {
-		std::map<unsigned, bdd> res;
-		for (const auto& t : aut->out(s)) {
-			auto it = res.emplace(t.dst, bddfalse).first;
-			it->second |= t.cond;
-		}
-		return res;
+		return true;
 	};
 
+	auto orig = to->get_named_prop<std::vector<unsigned>>("original-states");
+	if (orig && is_projection(from, to, *orig)) { return set_names(*orig); }
+
 	const unsigned n = from->num_states();
-	if (n != to->num_states()) {
-		delete new_names;
-		warn_names_lost();
-		return;
-	}
+	if (n != to->num_states()) { return false; }
 
 	// 1) the states were kept as they are (e.g. only the acceptance changed)
 	bool same = from->get_init_state_number() == to->get_init_state_number();
@@ -95,9 +125,8 @@ void kofola::keep_state_names(const spot::const_twa_graph_ptr& from,
 		same = (succ_labels(from, s) == succ_labels(to, s));
 	}
 	if (same) {
-		*new_names = *names;
-		to->set_named_prop("state-names", new_names);
-		return;
+		to->set_named_prop("state-names", new std::vector<std::string>(*names));
+		return true;
 	}
 
 	// 2) the states were renumbered: match them by walking both automata from
@@ -135,20 +164,69 @@ void kofola::keep_state_names(const spot::const_twa_graph_ptr& from,
 			match(d, found);
 		}
 	}
-	if (!same) {
-		delete new_names;
-		warn_names_lost();
-		return;
+	// every state of 'to' has to be matched (unreachable ones are not)
+	for (unsigned t = 0; same && t < n; ++t) { same = (map_from[t] != none); }
+	if (!same) { return false; }
+	return set_names(map_from);
+}
+
+spot::twa_graph_ptr kofola::run_keeping_names(spot::postprocessor& p,
+                                              const spot::twa_graph_ptr& aut)
+{
+	auto names = state_names(aut);
+	if (!labels_requested() || !names) { return p.run(aut); }
+
+	auto identity = [](unsigned n) {
+		auto* res = new std::vector<unsigned>(n);
+		for (unsigned s = 0; s < n; ++s) { (*res)[s] = s; }
+		return res;
+	};
+
+	// The result's "original-states" maps its states to those of the automaton
+	// that the degeneralization starts from.  Spot's scc_filter() and
+	// degeneralize() compose an existing property with their own mapping, but
+	// other steps of the postprocessor drop it, so the mapping may refer to an
+	// intermediate automaton.  The postprocessor removes the useless states
+	// first, which renumbers the states; this is done here, so the steps that
+	// follow typically keep the states of 'in' and the mapping refers to 'in'
+	// (keep_state_names() checks that it does).
+	auto cpy = spot::make_twa_graph(aut, spot::twa::prop_set::all());
+	cpy->set_named_prop("original-states", identity(aut->num_states()));
+	spot::twa_graph_ptr in = spot::scc_filter(cpy, true);
+	auto filtered = in->get_named_prop<std::vector<unsigned>>("original-states");
+	if (filtered && is_projection(aut, in, *filtered)) {
+		auto* in_names = new std::vector<std::string>(in->num_states());
+		for (unsigned s = 0; s < in->num_states(); ++s) {
+			unsigned o = (*filtered)[s];
+			(*in_names)[s] = (o < names->size()) ? (*names)[o] : std::string();
+		}
+		in->set_named_prop("state-names", in_names);
+		in->set_named_prop("original-states", identity(in->num_states()));
+	} else {   // not expected: Spot's scc_filter() did not keep the mapping
+		in = aut;
 	}
-	for (unsigned s = 0; s < n; ++s) {
-		if (map_to[s] != none && s < names->size()) { (*new_names)[map_to[s]] = (*names)[s]; }
+
+	spot::twa_graph_ptr res = p.run(in);
+	// names that Spot may have carried over unchecked are dropped as well
+	if (!keep_state_names(in, res)) {
+		res->set_named_prop("state-names", nullptr);
 	}
-	to->set_named_prop("state-names", new_names);
+	if (res != aut) { res->set_named_prop("original-states", nullptr); }
+	return res;
+}
+
+void kofola::warn_if_labels_dropped(const spot::const_twa_graph_ptr& aut,
+                                    const spot::const_twa_graph_ptr& res)
+{
+	if (labels_requested() && state_names(aut) && !state_names(res)) {
+		std::cerr << "kofola: warning: the conversion to the requested output type "
+			"created new states, the macrostate labels are dropped\n";
+	}
 }
 
 /// converts 'aut' to the output type requested by --tba/--tgba (if any)
 /// without trying to reduce it
-spot::twa_graph_ptr kofola::convert_to_output_type(const spot::twa_graph_ptr& aut)
+spot::twa_graph_ptr kofola::convert_to_output_type(const spot::twa_graph_ptr& aut, bool warn)
 {
 	const bool want_buchi = ("buchi" == kofola::OPTIONS.output_type);
 	const bool want_tgba = ("tgba" == kofola::OPTIONS.output_type);
@@ -164,7 +242,8 @@ spot::twa_graph_ptr kofola::convert_to_output_type(const spot::twa_graph_ptr& au
 	spot::cleanup_acceptance_here(cleaned);
 	if ((want_buchi && cleaned->acc().is_buchi()) ||
 		(want_tgba && cleaned->acc().is_generalized_buchi())) {
-		keep_state_names(aut, cleaned);
+		if (labels_requested()) { keep_state_names(aut, cleaned); }
+		if (warn) { warn_if_labels_dropped(aut, cleaned); }
 		return cleaned;
 	}
 
@@ -174,9 +253,9 @@ spot::twa_graph_ptr kofola::convert_to_output_type(const spot::twa_graph_ptr& au
 	spot::postprocessor p(&opts);
 	p.set_type(want_buchi ? spot::postprocessor::Buchi : spot::postprocessor::GeneralizedBuchi);
 	p.set_level(spot::postprocessor::Low);
-	spot::twa_graph_ptr result = p.run(aut);
+	spot::twa_graph_ptr result = run_keeping_names(p, aut);
 
-	keep_state_names(aut, result);
+	if (warn) { warn_if_labels_dropped(aut, result); }
 	return result;
 }
 
