@@ -118,6 +118,18 @@ namespace kofola {
             res = p.run(aut_A);
         }
 
+        // The product construction treats any non-empty mark on an edge of A
+        // as Büchi-accepting, so A must have exactly the Büchi condition Inf(0).
+        // Convert it if no preprocessing did so (e.g. acceptance 't', Fin,
+        // generalized Büchi, parity, ...).
+        if(!res->acc().is_buchi()) {
+            spot::postprocessor p;
+            p.set_type(spot::postprocessor::Buchi);
+            p.set_level(spot::postprocessor::Low);
+            res = p.run(res);
+        }
+        assert(res->acc().is_buchi());
+
         return res;
     }
 
@@ -386,7 +398,7 @@ namespace kofola {
                     succs_B.push_back({aut_B_compl_.get_sink_state(), {}});
                 }
                 if(!succs_B.empty()) {
-                    cartesian_prod = get_cartesian_prod(state_of_A, succs_A, succs_B, t.cond);
+                    cartesian_prod = get_cartesian_prod(succs_A, succs_B, t.cond, static_cast<bool>(t.acc));
                     for (auto& succ : cartesian_prod) {
                         result.emplace_back(std::move(succ));
                     }
@@ -397,20 +409,9 @@ namespace kofola {
         return result;
     }
 
-    bool inclusion_check::is_transition_acc(const spot::twa_graph_ptr &aut_A, unsigned src, unsigned dst, const bdd &symbol) {
-        for (const auto &t: aut_A->out(src)) {
-            if (dst == t.dst && bdd_implies(symbol, t.cond)) {
-                if (t.acc) { return true; } 
-                else return false;
-            }
-        }
-
-        return false;
-    }
-
     std::vector<std::shared_ptr<inclusion_mstate>>
-    inclusion_check::get_cartesian_prod(unsigned aut_A_src, std::set<unsigned> &states_A,
-                                        helpers::tnba_complement::vec_state_taggedcol &states_B, const bdd &letter) {
+    inclusion_check::get_cartesian_prod(std::set<unsigned> &states_A,
+                                        helpers::tnba_complement::vec_state_taggedcol &states_B, const bdd &letter, bool acc_A) {
         std::vector<std::shared_ptr<inclusion_mstate>> cartesian_prod;
         // COMPUTATION OF COLORS IS TAKEN FROM complement_sync.cpp might be better to create method in the complement_sync class
 
@@ -429,7 +430,7 @@ namespace kofola {
                     new_cols = infs_from_compl_; // TODO go to next iteration after the next if for A
                     is_sink = true;
                 }
-                if (is_transition_acc(aut_A_, aut_A_src, state_A, letter)) {
+                if (acc_A) {
                     new_cols.insert(first_col_to_use_); // accepting mark of A
                 }
 

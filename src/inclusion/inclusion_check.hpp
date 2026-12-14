@@ -162,14 +162,12 @@ namespace kofola {
         /// returns true when the provided mark_t satisfies acc_cond_, for the need of emptiness check
         bool is_accepting(spot::acc_cond::mark_t inf_cond);
 
-        /// decides whether the transition from src to dst over symbol is accepting in aut_A
-        bool is_transition_acc(const spot::twa_graph_ptr &aut_A, unsigned src, unsigned dst, const bdd &symbol);
-
-        /// returns product: states_A x states_B
+        /// returns product: states_A x states_B; acc_A says whether the
+        /// expanded edge of A is accepting
         std::vector<std::shared_ptr<inclusion_mstate>>
-        get_cartesian_prod(unsigned aut_A_src, std::set<unsigned> &states_A,
+        get_cartesian_prod(std::set<unsigned> &states_A,
                            helpers::tnba_complement::vec_state_taggedcol &states_B,
-                           const bdd &letter);
+                           const bdd &letter, bool acc_A);
 
     };
 

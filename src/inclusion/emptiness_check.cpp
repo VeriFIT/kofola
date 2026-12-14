@@ -344,11 +344,13 @@ namespace kofola {
         std::shared_ptr<inclusion_mstate> tmp;
         do {
             tmp = SCCs_.top(); SCCs_.pop();
+            // marks already collected in the SCC of tmp (from cycles merged
+            // into it earlier) must always be kept
+            cond |= tmp->accumulator_;
+            // the mark of the edge entering tmp lies on the new cycle only if
+            // tmp is strictly above dst
             if(dfs_num_[tmp] > dfs_num_[dst_mstate])
                 cond |= tmp->get_acc();
-            else {
-                cond |= tmp->accumulator_;
-            }
             if(incl_checker_->is_accepting(cond)){
                 decided_ = true;
                 empty_ = false;
