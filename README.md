@@ -122,7 +122,7 @@ The complementation and the inclusion checking might be adjusted by the followin
 | `safra-sim` | `yes`,`no` | Safra (`nac-alg=safra`): drop a state from the tree if another state of the same partition directly simulates it and has an older brace; (generalized) Büchi inputs only (default `yes`) |
 | `compl_via_det` | `yes`,`no`  | Complementation portfolio (default `no`; generic output only): also determinize the input with `--det` and dualize; keep the smaller result. May produce Emerson-Lei acceptance with more colours |
 | `compl_via_det_max_states` / `compl_via_det_max_aps` | number | Only try `compl_via_det` on inputs with at most this many states (default 30) / APs (default 6) |
-| `compl_via_det_factor` / `compl_via_det_cap` | number | Give up the determinization after `min(cap, max(200, factor * n))` states, where `n` is the size of the normal complement (defaults 10 / 2000) |
+| `compl_via_det_factor` / `compl_via_det_cap` | number | Give up the determinization (including the limit-determinization of nondeterministic accepting SCCs and Spot's determinization, if used) after `min(cap, max(200, factor * n))` states, where `n` is the size of the normal complement (defaults 10 / 2000); `compl_via_det_cap=0` skips `compl_via_det` |
 | `compl_via_det_level` | `high`,`low` | Spot postprocessing level of the dual (default `high`) |
 
 ## Testing

@@ -19,6 +19,7 @@
 #include <queue>
 #include <tuple>
 #include "complement_sync.hpp"
+#include "../determinization/determinize_tela.hpp"
 
 spot::acc_cond::mark_t get_all_fins_in_dnf(const kofola::CondDNF& dnf) {
     spot::acc_cond::mark_t all_fins{};
@@ -150,6 +151,14 @@ std::set<unsigned> kofola::Elevatorization::get_succ_including_colors(
 }
 
 
+unsigned kofola::Elevatorization::new_state()
+{
+    if (0 != max_states_ && aut_->num_states() >= max_states_) {
+        throw det_budget_exceeded();
+    }
+    return aut_->new_state();
+}
+
 void kofola::Elevatorization::create_deter_part(size_t scc_idx, kofola::AccClause disjunct) 
 {
     disjunct.simplify();
@@ -188,7 +197,7 @@ void kofola::Elevatorization::create_deter_part(size_t scc_idx, kofola::AccClaus
         auto det_state = RBL{{dst}, {}, l_init};
 
         if(det_state_to_spot_state.find(det_state) == det_state_to_spot_state.end()) {
-            auto new_state_num = aut_->new_state();
+            auto new_state_num = new_state();
             det_state_to_spot_state[det_state] = new_state_num;
         }
 
@@ -239,7 +248,7 @@ void kofola::Elevatorization::create_deter_part(size_t scc_idx, kofola::AccClaus
             }
             
             if(det_state_to_spot_state.find(next) == det_state_to_spot_state.end()) {
-                auto new_state_num = aut_->new_state();
+                auto new_state_num = new_state();
                 det_state_to_spot_state[next] = new_state_num;
                 
                 to_process.push(next);

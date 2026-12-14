@@ -704,10 +704,14 @@ namespace kofola
     } // is_colour_limit_error() }}}
 
     /// Spot's determinization of 'aut', used when the modular construction
-    /// cannot represent its acceptance condition with Spot's colours
-    static spot::twa_graph_ptr spot_determinize(const spot::twa_graph_ptr& aut)
+    /// cannot represent its acceptance condition with Spot's colours; gives up
+    /// after 'max_states' states of Spot's construction (0 = no limit)
+    static spot::twa_graph_ptr spot_determinize(const spot::twa_graph_ptr& aut,
+                                                unsigned max_states)
     { // {{{
-        spot::postprocessor p;
+        spot::option_map om;
+        if (0 != max_states) { om.set("det-max-states", static_cast<int>(max_states)); }
+        spot::postprocessor p(&om);
         p.set_pref(spot::postprocessor::Deterministic);
         p.set_type(spot::postprocessor::Generic);
         p.set_level(spot::postprocessor::Low);
@@ -720,10 +724,12 @@ namespace kofola
 
     /// Spot's determinization of 'aut' as a member of the 'det_fallback'
     /// portfolio: the postprocessor (Deterministic, High, the requested output
-    /// type, at most 'det_fallback_max' states) followed by our postprocessing.
+    /// type, at most 'det_fallback_max' states, and at most 'budget' states
+    /// if 'budget' is not 0) followed by our postprocessing.
     /// Returns nullptr if no deterministic automaton of the requested type
     /// was obtained.
-    static spot::twa_graph_ptr spot_determinize_portfolio(const spot::twa_graph_ptr& aut)
+    static spot::twa_graph_ptr spot_determinize_portfolio(const spot::twa_graph_ptr& aut,
+                                                          unsigned budget)
     { // {{{
         int max_states = 20000;
         auto it = kofola::OPTIONS.params.find("det_fallback_max");
@@ -732,6 +738,10 @@ namespace kofola
             catch (const std::exception&) {
                 throw std::runtime_error("invalid value of det_fallback_max: " + it->second);
             }
+        }
+
+        if (0 != budget && (max_states <= 0 || budget < static_cast<unsigned>(max_states))) {
+            max_states = static_cast<int>(budget);
         }
 
         spot::option_map om;
@@ -792,7 +802,7 @@ namespace kofola
         try { mod = determinize_tela_modular(aut, max_states); }
         catch (const std::runtime_error& e) { err = e.what(); }
 
-        spot::twa_graph_ptr sp = spot_determinize_portfolio(aut);
+        spot::twa_graph_ptr sp = spot_determinize_portfolio(aut, max_states);
         if (!mod && !sp) { throw std::runtime_error(err); }
         if (!sp) { return mod; }
         if (!mod) { return sp; }
@@ -819,6 +829,9 @@ namespace kofola
             spot::twa_graph_ptr copy =
                 spot::make_twa_graph(aut, spot::twa::prop_set::all());
             kofola::Elevatorization elev(copy);
+            // the limit-determinization may blow up as well (throws
+            // det_budget_exceeded)
+            elev.set_max_states(max_states);
             input = elev.elevatorize();
 
             // limit-determinization may already have made it deterministic
@@ -867,10 +880,14 @@ namespace kofola
             // The acceptance condition of the modular construction does not
             // fit into Spot's colours (see #41); Spot's own determinization
             // produces a parity condition, which needs far fewer of them.
-            const std::string msg = e.what();
-            std::cerr << "kofola: " << msg.substr(0, msg.find('\n'))
-                      << " (falling back to Spot's determinization)\n";
-            res = spot_determinize(aut);
+            // A bounded determinization (an optional attempt, e.g.
+            // compl_via_det) keeps its budget and fails quietly.
+            if (0 == max_states) {
+                const std::string msg = e.what();
+                std::cerr << "kofola: " << msg.substr(0, msg.find('\n'))
+                          << " (falling back to Spot's determinization)\n";
+            }
+            res = spot_determinize(aut, max_states);
         }
 
         return postprocess_det(res, aut);

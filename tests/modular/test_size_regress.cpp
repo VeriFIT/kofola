@@ -2,9 +2,13 @@
 
 #include <catch2/catch_test_macros.hpp>
 #include <functional>
+#include <iostream>
+#include <sstream>
 #include <string>
 
 #include "complement/complement_tela.hpp"
+#include "complement/elevatorization.hpp"
+#include "determinization/determinize_tela.hpp"
 #include "../utils/test_utils.hpp"
 
 namespace {
@@ -205,4 +209,50 @@ TEST_CASE("compl_via_det keeps the dual of the determinization when it is smalle
     // not used for --tba
     CHECK(complement_with(aut, {{"compl_via_det", "yes"}}, "buchi")->acc().is_buchi());
     CHECK_THROWS(complement_with(aut, {{"compl_via_det", "yes"}, {"compl_via_det_cap", "x"}}));
+}
+
+TEST_CASE("compl_via_det stays within its budget", "[size][regression]") {
+    // 23 states, 11 DACs: the modular determinization stays within the budget
+    // but needs 33 colours, more than Spot supports, so it falls back to Spot's
+    // determinization; in compl_via_det mode that fallback is bounded by the
+    // budget too, and quiet
+    auto aut = test_utils::load_automaton_from_file(dir + "compl_via_det_colours.hoa");
+    REQUIRE(aut != nullptr);
+    // the sizes below are those of the command line: start from no
+    // parameters (other tests leave some behind)
+    struct options_guard {
+        kofola::options saved = kofola::OPTIONS;
+        ~options_guard() { kofola::OPTIONS = saved; }
+    } options_guard;
+    kofola::OPTIONS.params.clear();
+
+    std::ostringstream err;
+    std::streambuf* old_cerr = std::cerr.rdbuf(err.rdbuf());
+    struct cerr_guard {
+        std::streambuf* buf;
+        ~cerr_guard() { std::cerr.rdbuf(buf); }
+    } guard{old_cerr};
+
+    CHECK(complement_with(aut)->num_states() == 5);
+    CHECK(complement_with(aut, {{"compl_via_det", "yes"}})->num_states() == 2);
+    // Spot's determinization exceeds a tiny budget: the normal complement
+    CHECK(complement_with(aut, {{"compl_via_det", "yes"}, {"compl_via_det_cap", "2"}})->num_states() == 5);
+    // cap=0 skips the attempt (it used to mean "no limit")
+    CHECK(complement_with(aut, {{"compl_via_det", "yes"}, {"compl_via_det_cap", "0"}})->num_states() == 5);
+    CHECK(err.str().empty());
+}
+
+TEST_CASE("a bounded elevatorization gives up after its budget", "[size][regression]") {
+    // tela/rand-17 has a nondeterministic accepting SCC, which is
+    // limit-determinized
+    auto aut = test_utils::load_automaton_from_file(dir + "post_portfolio.hoa");
+    REQUIRE(aut != nullptr);
+    auto unbounded = spot::make_twa_graph(aut, spot::twa::prop_set::all());
+    kofola::Elevatorization elev(unbounded);
+    REQUIRE(elev.elevatorize()->num_states() > aut->num_states());
+
+    auto bounded = spot::make_twa_graph(aut, spot::twa::prop_set::all());
+    kofola::Elevatorization elev_bounded(bounded);
+    elev_bounded.set_max_states(aut->num_states());
+    CHECK_THROWS_AS(elev_bounded.elevatorize(), kofola::det_budget_exceeded);
 }

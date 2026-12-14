@@ -453,7 +453,9 @@ spot::twa_graph_ptr kofola::complement_tela(const spot::twa_graph_ptr& aut)
 		unsigned factor = get_uint_param("compl_via_det_factor", 10);
 		unsigned cap = get_uint_param("compl_via_det_cap", 2000);
 		unsigned budget = std::min(cap, std::max(200u, factor * res->num_states()));
-		spot::twa_graph_ptr alt = complement_via_det(copy, budget);
+		// a budget of 0 (compl_via_det_cap=0) allows no state at all, so the
+		// attempt is skipped (determinize_tela() would read 0 as "no limit")
+		spot::twa_graph_ptr alt = (budget > 0)? complement_via_det(copy, budget) : nullptr;
 		if (alt && smaller_aut(alt, res)) {
 			res = alt;
 		}
