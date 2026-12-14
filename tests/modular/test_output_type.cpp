@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include <spot/twaalgos/contains.hh>
 #include <spot/twaalgos/isdet.hh>
 
 #include "complement/complement_tela.hpp"
@@ -81,6 +82,27 @@ TEST_CASE("determinization honours --tba/--tgba", "[output_type][regression][det
         with_output_type("determinize", "buchi", [&]() {
             CHECK_THROWS_AS(kofola::determinize_tela(aut), std::runtime_error);
         });
+    }
+}
+
+TEST_CASE("determinization honours --tba/--tgba with raw=yes", "[output_type][regression][determinize]") {
+    // with raw=yes (or more than 10 APs) the simulations are off, and the
+    // conversion of this deterministic Emerson-Lei automaton to (generalized)
+    // Buchi acceptance alone is nondeterministic; the language does have a DBA
+    // (6 states with the default reduction), so it must not be rejected
+    for (const std::string type : {"buchi", "tgba"}) {
+        SECTION("det_tba_raw.hoa as " + type) {
+            auto aut = test_utils::load_automaton_from_file(dir + "det_tba_raw.hoa");
+            REQUIRE(aut != nullptr);
+            with_output_type("determinize", type, [&]() {
+                kofola::OPTIONS.params["raw"] = "yes";
+                spot::twa_graph_ptr res;
+                REQUIRE_NOTHROW(res = kofola::determinize_tela(aut));
+                CHECK(spot::is_deterministic(res));
+                CHECK(has_type(res, type));
+                CHECK(spot::are_equivalent(aut, res));
+            });
+        }
     }
 }
 
