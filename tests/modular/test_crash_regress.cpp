@@ -101,6 +101,24 @@ TEST_CASE("create_scc_to_pred_sccs_map indexes the reachability by state", "[reg
     CHECK(pred.at(c2) == std::set<unsigned>{c0, c1, c2});
 }
 
+#include <queue>
+#include "complement/decomposer.hpp"
+
+TEST_CASE("the decomposer orders SCCs by a strict weak ordering", "[regression]") {
+    // #57: the comparator was <=, which is reflexive (undefined behaviour)
+    helpers::scc_size_order cmp;
+    using p = std::pair<unsigned, unsigned>;   // (SCC index, size)
+    CHECK_FALSE(cmp(p{1, 2}, p{1, 2}));
+    CHECK(cmp(p{0, 1}, p{5, 2}));
+    CHECK_FALSE(cmp(p{5, 2}, p{0, 1}));
+
+    std::priority_queue<p, std::vector<p>, helpers::scc_size_order> q;
+    for (p x : {p{0, 2}, p{1, 3}, p{2, 2}, p{3, 1}, p{4, 2}}) { q.push(x); }
+    std::vector<unsigned> order;
+    while (!q.empty()) { order.push_back(q.top().first); q.pop(); }
+    CHECK(order == std::vector<unsigned>{1, 4, 2, 0, 3});
+}
+
 TEST_CASE("IADACs determinization with runs entering through a trivial SCC at several times", "[crash][regression][determinize]") {
     // #40: the bound capped the runs of a trivial SCC at 1 before multiplying
     // them into its successors, although the SCC is visited at several times
