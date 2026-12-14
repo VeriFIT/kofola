@@ -14,6 +14,7 @@
 #include <spot/twaalgos/isdet.hh>
 #include <utility>
 #include <spot/twaalgos/postproc.hh>
+#include <spot/misc/optionmap.hh>
 #include <spot/twaalgos/zlktree.hh>
 #include <spot/twaalgos/parity.hh>
 #include <spot/twaalgos/simulation.hh>
@@ -714,11 +715,84 @@ namespace kofola
         return res;
     } // spot_determinize() }}}
 
+    /// Spot's determinization of 'aut' as a member of the 'det_fallback'
+    /// portfolio: the postprocessor (Deterministic, High, the requested output
+    /// type, at most 'det_fallback_max' states) followed by our postprocessing.
+    /// Returns nullptr if no deterministic automaton of the requested type
+    /// was obtained.
+    static spot::twa_graph_ptr spot_determinize_portfolio(const spot::twa_graph_ptr& aut)
+    { // {{{
+        int max_states = 20000;
+        auto it = kofola::OPTIONS.params.find("det_fallback_max");
+        if (it != kofola::OPTIONS.params.end()) {
+            try { max_states = std::stoi(it->second); }
+            catch (const std::exception&) {
+                throw std::runtime_error("invalid value of det_fallback_max: " + it->second);
+            }
+        }
+
+        spot::option_map om;
+        om.set("det-max-states", max_states);
+        spot::postprocessor p(&om);
+        p.set_pref(spot::postprocessor::Deterministic);
+        p.set_level(spot::postprocessor::High);
+        if ("buchi" == kofola::OPTIONS.output_type) {
+            p.set_type(spot::postprocessor::Buchi);
+        } else if ("tgba" == kofola::OPTIONS.output_type) {
+            p.set_type(spot::postprocessor::GeneralizedBuchi);
+        } else {
+            p.set_type(spot::postprocessor::Generic);
+        }
+
+        spot::twa_graph_ptr res = nullptr;
+        try {
+            res = p.run(spot::make_twa_graph(aut, spot::twa::prop_set::all()));
+        }
+        catch (const std::runtime_error&) { return nullptr; }
+        if (!res || !spot::is_deterministic(res)) { return nullptr; }
+
+        try { return postprocess_det(res, aut); }   // also checks the type
+        catch (const std::runtime_error&) { return nullptr; }
+    } // spot_determinize_portfolio() }}}
+
+    static spot::twa_graph_ptr determinize_tela_modular(const spot::twa_graph_ptr& aut);
+
+    /// 'det_fallback' parameter: 'no' (default) runs the modular construction
+    /// only; 'nac' runs, for inputs with a nondeterministic accepting SCC
+    /// (which the modular construction has to limit-determinize first), also
+    /// Spot's determinization and keeps the smaller deterministic result (by
+    /// states, then colours), and uses Spot's result if the modular one fails;
+    /// 'all' does the same for every nondeterministic input.
     spot::twa_graph_ptr determinize_tela(const spot::twa_graph_ptr& aut) {
         if (spot::is_deterministic(aut)) { // nothing to determinize
             return postprocess_det(aut, aut);
         }
 
+        auto it = kofola::OPTIONS.params.find("det_fallback");
+        const std::string mode = (it == kofola::OPTIONS.params.end())? "no" : it->second;
+        if ("no" != mode && "nac" != mode && "all" != mode) {
+            throw std::runtime_error("invalid value of det_fallback: " + mode +
+                " (expected no, nac or all)");
+        }
+        const bool use_spot = !kofola::skip_reduction(kofola::OPTIONS.params) &&
+            (("all" == mode) || ("nac" == mode && has_nondet_acc_scc(aut)));
+        if (!use_spot) { return determinize_tela_modular(aut); }
+
+        spot::twa_graph_ptr mod = nullptr;
+        std::string err;
+        try { mod = determinize_tela_modular(aut); }
+        catch (const std::runtime_error& e) { err = e.what(); }
+
+        spot::twa_graph_ptr sp = spot_determinize_portfolio(aut);
+        if (!mod && !sp) { throw std::runtime_error(err); }
+        if (!sp) { return mod; }
+        if (!mod) { return sp; }
+        return (std::make_pair(sp->num_states(), sp->num_sets()) <
+                std::make_pair(mod->num_states(), mod->num_sets()))? sp : mod;
+    }
+
+    /// the modular determinization (with the postprocessing)
+    static spot::twa_graph_ptr determinize_tela_modular(const spot::twa_graph_ptr& aut) {
         // There is no partial determinization algorithm for a nondeterministic
         // accepting SCC, so a non-elevator automaton is first limit-determinized
         // into an elevator one.  complement_tela() preprocesses the same way,

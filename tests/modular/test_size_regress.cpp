@@ -177,3 +177,13 @@ TEST_CASE("Safra prunes tree labels simulated by an older label", "[size]") {
     CHECK(plain->num_states() == 9);
     CHECK(pruned->num_states() == 8);
 }
+
+TEST_CASE("det_fallback keeps Spot's determinization when it is smaller", "[size][determinize]") {
+    // tela/rand-17 has a nondeterministic accepting SCC
+    auto aut = test_utils::load_automaton_from_file(dir + "post_portfolio.hoa");
+    REQUIRE(aut != nullptr);
+    CHECK(determinize_with(aut)->num_states() == 5);
+    CHECK(determinize_with(aut, {{"det_fallback", "nac"}})->num_states() == 3);
+    CHECK(determinize_with(aut, {{"det_fallback", "all"}})->num_states() == 3);
+    CHECK_THROWS(determinize_with(aut, {{"det_fallback", "maybe"}}));
+}
