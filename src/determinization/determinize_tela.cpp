@@ -565,7 +565,8 @@ namespace kofola
     /// asked for: that conversion only succeeds for DBA-recognizable languages.
     /// The reduction (but not the type conversion requested by --tba/--tgba) is
     /// skipped with raw=yes or when it is not affordable ('orig' is the input of
-    /// the determinization, used by that heuristic).  Throws if --tba/--tgba is
+    /// the determinization, used by that heuristic), unless the type conversion
+    /// alone gives no deterministic automaton.  Throws if --tba/--tgba is
     /// requested and no deterministic automaton of that type is produced.
     static spot::twa_graph_ptr postprocess_det(const spot::twa_graph_ptr& det,
                                                const spot::twa_graph_ptr& orig)
@@ -578,25 +579,10 @@ namespace kofola
 
         if (!reduce && !want_type) { return det; }
 
-        // only convert the acceptance, do not reduce
-        spot::option_map opts;
-        if (!reduce) {
-            opts.set("simul", 0);
-            opts.set("ba-simul", 0);
-            opts.set("det-simul", 0);
-        }
-
-        spot::postprocessor p(&opts);
-        p.set_pref(spot::postprocessor::Deterministic);
-        p.set_level(spot::postprocessor::Low);
-        if (want_buchi) {
-            p.set_type(spot::postprocessor::Buchi);
-        } else if (want_tgba) {
-            p.set_type(spot::postprocessor::GeneralizedBuchi);
-        } else {
-            p.set_type(spot::postprocessor::Generic);
-        }
-
+        // Spot's Deterministic postprocessing of 'det'; with 'simulations' off,
+        // it only converts the acceptance and does not reduce.  Returns nullptr
+        // if the result is not deterministic.
+        //
         // Postprocessing is an optimization, never a semantic step, so anything
         // that goes wrong in it leaves the deterministic automaton untouched.
         // Two things do go wrong in practice:
@@ -605,17 +591,51 @@ namespace kofola
         //    e.g., when the language is not DBA-recognizable);
         //  - the reduction may need more than the SPOT_MAX_ACCSETS colours Spot
         //    can represent, even though the automaton we produced fits.
-        try {
-            auto post = p.run(det);
-            if (spot::is_deterministic(post)) { return post; }
-        }
-        catch (const std::runtime_error&) { }
+        auto postprocess = [&](bool simulations) -> spot::twa_graph_ptr {
+            spot::option_map opts;
+            if (!simulations) {
+                opts.set("simul", 0);
+                opts.set("ba-simul", 0);
+                opts.set("det-simul", 0);
+            }
+
+            spot::postprocessor p(&opts);
+            p.set_pref(spot::postprocessor::Deterministic);
+            p.set_level(spot::postprocessor::Low);
+            if (want_buchi) {
+                p.set_type(spot::postprocessor::Buchi);
+            } else if (want_tgba) {
+                p.set_type(spot::postprocessor::GeneralizedBuchi);
+            } else {
+                p.set_type(spot::postprocessor::Generic);
+            }
+
+            try {
+                auto post = p.run(det);
+                if (spot::is_deterministic(post)) { return post; }
+            }
+            catch (const std::runtime_error&) { }
+            return nullptr;
+        };
+
+        if (auto post = postprocess(reduce)) { return post; }
 
         if (want_type) {
-            throw std::runtime_error(std::string("no deterministic ") +
-                (want_buchi ? "Büchi" : "generalized Büchi") + " automaton could be "
-                "produced; the language might not be recognizable by one "
-                "(omit --tba/--tgba to get an Emerson-Lei automaton)");
+            // Without the simulations, the conversion to (generalized) Büchi
+            // acceptance (to_generalized_buchi(), remove_fin()) can introduce
+            // nondeterminism that only the simulation-based step of Spot's
+            // Deterministic preference removes again.  The requested type wins
+            // over raw=yes and the size heuristic, so retry with them - only
+            // now, as they may be expensive.
+            if (!reduce) {
+                if (auto post = postprocess(true)) { return post; }
+            }
+
+            throw std::runtime_error(std::string("Spot could not produce a "
+                "deterministic ") + (want_buchi ? "Büchi" : "generalized Büchi") +
+                " automaton: either the language is not recognizable by one, or "
+                "Spot's conversion did not find it (omit --tba/--tgba to get an "
+                "Emerson-Lei automaton)");
         }
 
         return det;
