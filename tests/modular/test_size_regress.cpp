@@ -50,3 +50,43 @@ TEST_CASE("Safra braces created in a step emit no red events", "[size][regressio
     CHECK(res->num_states() == 3);
     CHECK(res->num_sets() == 3);
 }
+
+#include <regex>
+#include <set>
+#include <vector>
+
+TEST_CASE("subs_tup puts every state into at most one component", "[size][regression]") {
+    // #48: an accepting edge followed by a non-accepting one to the same
+    // successor put it into two components of one tuple
+    auto aut = test_utils::load_automaton_from_file(dir + "subs_tup_acc_first.hoa");
+    REQUIRE(aut != nullptr);
+    auto res = complement_raw(aut, {{"nac-alg", "subs_tup"}, {"show-macrostate-labels", "yes"}});
+    auto names = res->get_named_prop<std::vector<std::string>>("state-names");
+    REQUIRE(names != nullptr);
+
+    const std::regex tuple_re("greedy_tuple = \\((.*)\\), B=");
+    const std::regex comp_re("\\(\\{([0-9,]*)\\},-?[0-9]+\\)");
+    unsigned tuples = 0;
+    for (const auto& name : *names) {
+        std::smatch m;
+        if (!std::regex_search(name, m, tuple_re)) { continue; }
+        ++tuples;
+        const std::string tuple = m[1].str();
+        std::set<std::string> seen;
+        for (auto it = std::sregex_iterator(tuple.begin(), tuple.end(), comp_re);
+             it != std::sregex_iterator(); ++it) {
+            const std::string comp = (*it)[1].str();
+            size_t pos = 0;
+            while (pos < comp.size()) {
+                size_t end = comp.find(',', pos);
+                if (end == std::string::npos) { end = comp.size(); }
+                if (end > pos) {
+                    const std::string st = comp.substr(pos, end - pos);
+                    CHECK(seen.insert(st).second);   // no state in two components
+                }
+                pos = end + 1;
+            }
+        }
+    }
+    CHECK(tuples > 0);
+}
