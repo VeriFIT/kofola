@@ -36,6 +36,10 @@ spot::twa_graph_ptr complement_deterministic(const spot::twa_graph_ptr& aut);
 /// applies postprocessing to an automaton based on configuration parameters
 spot::twa_graph_ptr apply_postprocessing(const spot::twa_graph_ptr& aut, const spot::twa_graph_ptr& original_aut);
 
+/// converts 'aut' to the output type requested by --tba/--tgba (if any),
+/// without reducing it
+spot::twa_graph_ptr convert_to_output_type(const spot::twa_graph_ptr& aut);
+
 /// complements a TELA using the synchronous algorithm (cf. paper)
 spot::twa_graph_ptr complement_sync(const spot::twa_graph_ptr& aut);
 

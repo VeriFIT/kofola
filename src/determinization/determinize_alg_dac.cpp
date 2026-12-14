@@ -253,6 +253,14 @@ spot::acc_cond determinize_dac::get_acc_cond()
   // disjunct; a label that was never used carries no run, so its disjunct could
   // only be satisfied vacuously.  The death colours emitted for those labels are
   // dropped by the top-level algorithm.
+  const unsigned needed = this->max_live_ * (this->num_colours_ + 1);
+  if (needed > SPOT_MAX_ACCSETS) {
+    throw colour_limit_exceeded("the DAC determinization of partition " +
+      std::to_string(this->part_index_) + " needs " + std::to_string(needed) +
+      " colours, more than the " + std::to_string(SPOT_MAX_ACCSETS) +
+      " supported by Spot");
+  }
+
   spot::acc_cond::acc_code res = spot::acc_cond::acc_code::f();
 
   for (unsigned i = 0; i < this->max_live_; ++i) {

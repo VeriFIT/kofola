@@ -155,7 +155,7 @@ TEST_CASE("determinization of a non-elevator automaton limit-determinizes first"
     CHECK(spot::is_deterministic(det));
 }
 
-TEST_CASE("determinization of a deterministic automaton is the identity", "[determinize]")
+TEST_CASE("determinization of a deterministic automaton only reduces it", "[determinize]")
 {
     test_utils::setup_tela_options();
 
@@ -164,9 +164,14 @@ TEST_CASE("determinization of a deterministic automaton is the identity", "[dete
     REQUIRE(aut != nullptr);
     REQUIRE(spot::is_deterministic(aut));
 
+    // a deterministic input is not determinized again, but it is still
+    // reduced and converted to the requested output type (see #43)
     spot::twa_graph_ptr det = kofola::determinize_tela(aut);
     REQUIRE(det != nullptr);
-    CHECK(det == aut);
+    CHECK(spot::is_deterministic(det));
+    CHECK(det->num_states() <= aut->num_states());
+    CHECK(test_utils::test_determinize_equivalence(aut) ==
+          test_utils::determinize_check::passed);
 }
 
 TEST_CASE("determinization of an automaton with no accepting SCC is empty", "[determinize]")
