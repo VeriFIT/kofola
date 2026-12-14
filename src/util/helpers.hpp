@@ -15,6 +15,7 @@
 
 #pragma once
 
+#include <cstdlib>
 #include <stdexcept>
 #include <set>
 #include <map>
@@ -263,6 +264,22 @@ namespace kofola
     }
     throw std::runtime_error("unknown value of nac-alg: '" + it->second +
       "' (supported values: subs_tup, safra)");
+  }
+
+  /// exit code of kofola on an error, given the command line: 2 with
+  /// --inclusion (where 1 means "Inclusion does not hold!"), EXIT_FAILURE
+  /// (1) otherwise. It looks only at the raw arguments, so that it also
+  /// works when the command line itself cannot be parsed. The value of
+  /// --params and anything after the terminator "--" are not options.
+  inline int error_exit_code(int argc, const char* const argv[])
+  {
+    for (int i = 1; i < argc; ++i) {
+      const std::string arg = argv[i];
+      if (arg == "--") { break; }
+      if (arg == "--params") { ++i; continue; }   // its value is the next argument
+      if (arg == "--inclusion") { return 2; }
+    }
+    return EXIT_FAILURE;
   }
 
 
