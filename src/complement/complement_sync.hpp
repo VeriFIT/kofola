@@ -441,6 +441,12 @@ namespace helpers
         ///
         spot::acc_cond::acc_code get_final_acc_code();
 
+        /// the number of colours used by set_acc_cond() (incl. the reserved ones)
+        unsigned get_num_colours() const { return num_colours_; }
+
+        /// the colour marking the edges of the sink state
+        static constexpr unsigned get_sink_colour() { return SINK_COLOUR; }
+
         ///
         unsigned int get_alg_vec_mincolour_at_i(unsigned i);
 

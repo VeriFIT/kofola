@@ -5,6 +5,7 @@
 // Moshe Y. Vardi, Lijun Zhang: Divide-and-Conquer Determinization of Büchi
 // Automata Based on SCC Decomposition. CAV (2) 2022: 152-173
 
+#include <stdexcept>
 #include "complement_alg_safra.hpp"
 #include "safra_tree.hpp"
 
@@ -486,7 +487,9 @@ mstate_col_set complement_safra::get_succ_active(
 spot::acc_cond complement_safra::get_acc_cond()
 { // {{{
   if (this->max_colour_ < 0) { // no colour was generated
-    assert(false);
+    // the colour range is only known after the state space has been explored
+    throw std::logic_error("complement_safra::get_acc_cond(): called before "
+      "any colour was generated");
   }
 
   DEBUG_PRINT_LN("max_color = " + std::to_string(this->max_colour_) +

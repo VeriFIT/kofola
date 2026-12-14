@@ -88,10 +88,14 @@ namespace kofola {
             }
         }
 
-        // setting accepting cond to acc of complement & Inf(the first unused color by aut_B_compl)
+        // accepting condition: (acc of complement | Inf(sink colour)) & Inf(the first colour unused by aut_B_compl)
+        // (the sink of the complement is accepting; marking its edges with
+        // all Inf colours of the complement would not satisfy conditions
+        // containing Fin or several sets per partition)
         infs_from_compl_ = (aut_B_compl_.set_acc_cond());
-        first_col_to_use_ = infs_from_compl_.size() + 1;
+        first_col_to_use_ = aut_B_compl_.get_num_colours();
         acc_cond_ = aut_B_compl_.get_final_acc_code();
+        acc_cond_ |= spot::acc_cond::acc_code::inf({helpers::tnba_complement::get_sink_colour()});
         acc_cond_ &= spot::acc_cond::acc_code::inf({first_col_to_use_});
 
         initialized_ = true;
@@ -134,6 +138,13 @@ namespace kofola {
     }
 
     helpers::tnba_complement inclusion_check::init_compl_aut_b(const spot::twa_graph_ptr &aut_B) {
+        // The inclusion check needs the acceptance condition of the complement
+        // before exploring it; the determinization-based (Safra) algorithm
+        // only knows its colours after the exploration.
+        if(kofola::OPTIONS.params.count("nac-alg") != 0 && kofola::OPTIONS.params["nac-alg"] != "subs_tup") {
+            throw std::runtime_error("--inclusion supports only nac-alg=subs_tup (got nac-alg=" +
+                                     kofola::OPTIONS.params["nac-alg"] + ")");
+        }
         spot::twa_graph_ptr aut_to_compl = aut_B;
         if(kofola::OPTIONS.params.count("preproc_incl_B") != 0 && kofola::OPTIONS.params["preproc_incl_B"] == "high") {
             spot::postprocessor p;
@@ -205,18 +216,35 @@ namespace kofola {
     }
 
     void inclusion_check::compute_simulation(const spot::twa_graph_ptr &aut_A, const spot::const_twa_graph_ptr &aut_B) {
-        auto uni = aut_union(aut_B, aut_A);
-        //spot::print_hoa(std::cout, uni);
+        // The marks of both automata are interpreted in one acceptance
+        // condition below, which is only meaningful if both are Büchi.
+        if(!aut_A->acc().is_buchi() || !aut_B->acc().is_buchi()) {
+            return;
+        }
 
-        auto reduced = spot::simulation(uni);
-        auto x = reduced->get_named_prop<std::vector<unsigned>>("simulated-states"); // to know which states were merged where
-        auto orig_to_new = *x;
+        auto uni = aut_union(aut_B, aut_A);   // [states of B, states of A, new init]
 
-        // [...,last_of_B,...,last_of_A]
-        for(unsigned i = offset_; i < orig_to_new.size() - 1; i++) {
+        // Asking for the implications makes spot::simulation() do a single
+        // pass, so "simulated-states" maps every state of `uni` to its class
+        // in the result and implications[class] describes the simulation
+        // preorder between classes.  (Without them, Spot may run another
+        // pass and return a map indexed by an intermediate automaton.)
+        std::vector<bdd> implications;
+        auto reduced = spot::simulation(uni, &implications, -1);
+        auto x = reduced->get_named_prop<std::vector<unsigned>>("simulated-states");
+        if(x == nullptr || x->size() != uni->num_states()) {
+            return;
+        }
+        const auto& orig_to_new = *x;
+
+        for(unsigned i = offset_; i < uni->num_states() - 1; i++) {
+            const unsigned ci = orig_to_new[i];
+            if(ci == -1U || ci >= implications.size()) continue;
             for(unsigned j = 0; j < offset_; j++) {
-                //if state of A merged to state of B => simulated, not considering transition prunning (-1 in condition)
-                if(orig_to_new[i] == orig_to_new[j] && orig_to_new[i] < offset_ && static_cast<int>(orig_to_new[i]) != -1) {
+                const unsigned cj = orig_to_new[j];
+                if(cj == -1U || cj >= implications.size()) continue;
+                // state j of B directly simulates state (i - offset_) of A
+                if(bdd_implies(implications[ci], implications[cj])) {
                     dir_simul_[i - offset_].emplace_back(j);
                 }
             }
@@ -427,7 +455,7 @@ namespace kofola {
                 bool is_sink = false;
 
                 if(aut_B_compl_.get_is_sink_created() && state_B == aut_B_compl_.get_sink_state()){
-                    new_cols = infs_from_compl_; // TODO go to next iteration after the next if for A
+                    new_cols = {helpers::tnba_complement::get_sink_colour()};
                     is_sink = true;
                 }
                 if (acc_A) {
