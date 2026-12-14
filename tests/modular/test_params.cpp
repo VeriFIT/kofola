@@ -1,7 +1,10 @@
 // Tests for the handling of --params values
 
 #include <catch2/catch_test_macros.hpp>
+#include <cstdlib>
+#include <initializer_list>
 #include <stdexcept>
+#include <vector>
 
 #include "util/helpers.hpp"
 
@@ -45,4 +48,26 @@ TEST_CASE("--params parsing", "[params][regression]") {
             CHECK(kofola::KNOWN_PARAMS.count(key) == 1);
         }
     }
+}
+
+TEST_CASE("errors exit 2 under --inclusion, 1 otherwise", "[params][regression]") {
+    // with --inclusion, exit code 1 means "Inclusion does not hold!"
+    auto code = [](std::initializer_list<const char*> args) {
+        std::vector<const char*> argv{"kofola"};
+        argv.insert(argv.end(), args);
+        return kofola::error_exit_code(static_cast<int>(argv.size()), argv.data());
+    };
+
+    CHECK(code({"A.hoa", "B.hoa", "--inclusion"}) == 2);
+    CHECK(code({"--inclusion", "--params=nac-alg=rank", "A.hoa", "B.hoa"}) == 2);
+    CHECK(code({"A.hoa", "B.hoa", "--inclusion", "--bogus"}) == 2);
+    CHECK(code({"--inclusion", "--complement"}) == 2);
+
+    CHECK(code({}) == EXIT_FAILURE);
+    CHECK(code({"A.hoa", "--complement", "--params=nac-alg=rank"}) == EXIT_FAILURE);
+    CHECK(code({"A.hoa", "--det"}) == EXIT_FAILURE);
+    // the value of --params and positionals after "--" are not options
+    CHECK(code({"A.hoa", "--params", "--inclusion"}) == EXIT_FAILURE);
+    CHECK(code({"--", "--inclusion"}) == EXIT_FAILURE);
+    CHECK(code({"--inclusion-typo", "A.hoa"}) == EXIT_FAILURE);
 }
