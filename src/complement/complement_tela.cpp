@@ -46,6 +46,13 @@ namespace
 { // {{{
 
 /// reads an unsigned numeric parameter (or returns the default)
+/// the value of the parameter 'key', or 'def' if it is not given
+std::string get_param_or(const std::string& key, const std::string& def)
+{
+	auto it = kofola::OPTIONS.params.find(key);
+	return (kofola::OPTIONS.params.end() == it) ? def : it->second;
+}
+
 unsigned get_uint_param(const std::string& key, unsigned def)
 {
 	auto it = kofola::OPTIONS.params.find(key);
@@ -103,10 +110,94 @@ bool smaller_aut(const spot::twa_graph_ptr& lhs, const spot::twa_graph_ptr& rhs)
 	return lhs->num_sets() < rhs->num_sets();
 }
 
-/// the complementation procedure itself (without the portfolio); sets
-/// '*used_gcb' (if given) to whether a generalized co-Büchi partition was used
+/// information exchanged with complement_tela_main()
+struct tela_run
+{
+	/// in: with tela=yes, give up (return nullptr) instead of semi-determinizing
+	/// a nondeterministic accepting component with a non-Büchi condition
+	bool stop_on_semidet = false;
+	/// out: a generalized co-Büchi partition was used
+	bool used_gcb = false;
+	/// out: a non-Büchi nondeterministic accepting component was semi-determinized
+	bool semidet_nac = false;
+	/// out: saturate_buchi_nacs() changed the automaton
+	bool saturated = false;
+};
+
+/// the complementation procedure itself (without the portfolio)
 spot::twa_graph_ptr complement_tela_main(const spot::twa_graph_ptr& aut,
-                                         bool* used_gcb = nullptr);
+                                         tela_run* run = nullptr);
+
+/// Acceptance saturation inside nondeterministic accepting components with a
+/// Büchi condition (in the sense of cmpl_info::is_buchi_like()): an edge of
+/// such a component C that lies on no cycle of non-accepting edges of C is
+/// made accepting.  The language is preserved: a run that takes such an edge
+/// infinitely often in C cannot stay on non-accepting edges from some point
+/// on, so it also takes original accepting edges infinitely often.  It
+/// generalizes kofola::saturate() (state-based, postponed=yes only).
+///
+/// It is done only for components whose rejecting core (the states on a cycle
+/// of non-accepting edges) has at most 'max_core' states: with larger cores,
+/// the complement got larger on average.  Returns 'aut' if nothing changed.
+spot::twa_graph_ptr saturate_buchi_nacs(const spot::twa_graph_ptr& aut, unsigned max_core)
+{ // {{{
+	spot::scc_info si(aut, spot::scc_info_options::ALL);
+	si.determine_unknown_acceptance();
+	const std::string scc_types = helpers::get_scc_types(si);
+	const unsigned n = aut->num_states();
+
+	// graph of the non-accepting edges inside SCCs, with a fresh state n that
+	// reaches every state, so that one scc_info covers the whole graph
+	spot::twa_graph_ptr nonacc = spot::make_twa_graph(aut->get_dict());
+	nonacc->new_states(n + 1);
+	nonacc->set_init_state(n);
+	for (unsigned st = 0; st < n; ++st) { nonacc->new_edge(n, st, bddtrue); }
+	for (const auto& e : aut->edges()) {
+		if (!e.acc && si.scc_of(e.src) == si.scc_of(e.dst)) {
+			nonacc->new_edge(e.src, e.dst, bddtrue);
+		}
+	}
+	spot::scc_info nsi(nonacc, spot::scc_info_options::TRACK_STATES);
+
+	// states on a cycle of non-accepting edges
+	std::vector<bool> in_core(n, false);
+	for (unsigned st = 0; st < n; ++st) {
+		const unsigned c = nsi.scc_of(st);
+		if (nsi.states_of(c).size() > 1) {
+			in_core[st] = true;
+		} else {
+			for (const auto& e : nonacc->out(st)) {
+				if (e.dst == st) { in_core[st] = true; }
+			}
+		}
+	}
+
+	spot::twa_graph_ptr res = nullptr;
+	for (unsigned scc = 0; scc < si.scc_count(); ++scc) {
+		if (!helpers::is_accepting_nondetscc(scc_types, scc)) { continue; }
+		const spot::acc_cond::mark_t used = si.acc_sets_of(scc);
+		if (!kofola::cmpl_info::is_buchi_like(aut->acc().restrict_to(used), used)) { continue; }
+		unsigned core = 0;
+		for (unsigned st : si.states_of(scc)) { core += in_core[st]; }
+		if (core > max_core) { continue; }
+
+		const spot::acc_cond::mark_t colour({used.min_set() - 1});
+		for (unsigned st : si.states_of(scc)) {
+			for (const auto& e : aut->out(st)) {
+				if (e.acc || si.scc_of(e.dst) != scc) { continue; }
+				if (nsi.scc_of(e.src) == nsi.scc_of(e.dst) && in_core[e.src]) { continue; }
+				if (!res) { res = spot::make_twa_graph(aut, spot::twa::prop_set::all()); }
+				res->edge_storage(aut->edge_number(e)).acc = colour;
+			}
+		}
+	}
+	if (!res) { return aut; }
+	res->prop_state_acc(spot::trival::maybe());
+	res->prop_weak(spot::trival::maybe());
+	res->prop_very_weak(spot::trival::maybe());
+	res->prop_terminal(spot::trival::maybe());
+	return res;
+} // saturate_buchi_nacs() }}}
 
 /// does complement_sync() create a generalized co-Büchi partition for 'aut'?
 bool has_gcb_partition(const spot::twa_graph_ptr& aut)
@@ -453,22 +544,70 @@ spot::twa_graph_ptr kofola::complement_tela(const spot::twa_graph_ptr& aut)
 		!kofola::has_value("gcb", "no", kofola::OPTIONS.params) &&
 		!kofola::skip_reduction(kofola::OPTIONS.params);
 
+	// Semi-determinizing a nondeterministic accepting component with a
+	// non-Büchi condition (elevatorization) often blows up; complementing the
+	// automaton degeneralized to a TBA (as with tela=no) is usually much
+	// smaller.  nac_tba=yes: use the TBA route for such inputs, both: compute
+	// both complements and keep the smaller one, no: always elevatorize.
+	const std::string nac_tba = get_param_or("nac_tba", "yes");
+	if (nac_tba != "yes" && nac_tba != "both" && nac_tba != "no") {
+		throw std::runtime_error("nac_tba must be one of yes, both, no");
+	}
+	const bool tba_route = kofola::has_value("tela", "yes", kofola::OPTIONS.params) &&
+		nac_tba != "no";
+
+	// Portfolio for the saturation of Büchi NACs: it makes the complement
+	// smaller on average, but larger on some (mostly small) inputs; if the
+	// result is small, the complement without saturation is also computed
+	const unsigned sat_max = get_uint_param("nac_sat_portfolio_max", 200);
+	const bool sat_portfolio = (sat_max > 0) &&
+		!kofola::has_value("nac_sat", "no", kofola::OPTIONS.params) &&
+		!kofola::skip_reduction(kofola::OPTIONS.params);
+
 	spot::twa_graph_ptr copy = nullptr;
-	if (via_det || gcb_portfolio) { // the complementation below may modify its input
+	if (via_det || gcb_portfolio || tba_route || sat_portfolio) { // the complementation below may modify its input
 		copy = spot::make_twa_graph(aut, spot::twa::prop_set::all());
 	}
 
-	bool used_gcb = false;
-	spot::twa_graph_ptr res = complement_tela_main(aut, &used_gcb);
-
-	if (gcb_portfolio && used_gcb && res->num_states() <= gcb_max) {
+	// complement (a copy of) the input with some parameters changed; with
+	// run == nullptr, non-Büchi NACs are always elevatorized
+	auto attempt = [&](const std::map<std::string, std::string>& changes, tela_run* r) {
 		struct options_guard {
 			kofola::options saved = kofola::OPTIONS;
 			~options_guard() { kofola::OPTIONS = saved; }
 		} guard;
-		kofola::OPTIONS.params["gcb"] = "no";
-		spot::twa_graph_ptr alt = complement_tela_main(
-			spot::make_twa_graph(copy, spot::twa::prop_set::all()));
+		for (const auto& [key, val] : changes) { kofola::OPTIONS.params[key] = val; }
+		return complement_tela_main(spot::make_twa_graph(copy, spot::twa::prop_set::all()), r);
+	};
+	const std::map<std::string, std::string> as_tba = {{"tela", "no"}};
+
+	tela_run run;
+	run.stop_on_semidet = tba_route && nac_tba == "yes";
+	spot::twa_graph_ptr res = complement_tela_main(aut, &run);
+	std::map<std::string, std::string> route;   // the parameters that give 'res'
+	if (!res) { // nac_tba=yes and a non-Büchi NAC
+		run = tela_run{};
+		res = attempt(as_tba, &run);
+		route = as_tba;
+	} else if (tba_route && run.semidet_nac) { // nac_tba=both
+		tela_run run_tba;
+		spot::twa_graph_ptr alt = attempt(as_tba, &run_tba);
+		if (smaller_aut(alt, res)) {
+			res = alt;
+			run = run_tba;
+			route = as_tba;
+		}
+	}
+
+	if (sat_portfolio && run.saturated && res->num_states() <= sat_max) {
+		auto changes = route;
+		changes["nac_sat"] = "no";
+		spot::twa_graph_ptr alt = attempt(changes, nullptr);
+		if (smaller_aut(alt, res)) { res = alt; }
+	}
+
+	if (gcb_portfolio && run.used_gcb && res->num_states() <= gcb_max) {
+		spot::twa_graph_ptr alt = attempt({{"gcb", "no"}}, nullptr);
 		if (smaller_aut(alt, res)) { res = alt; }
 	}
 
@@ -488,7 +627,7 @@ spot::twa_graph_ptr kofola::complement_tela(const spot::twa_graph_ptr& aut)
 
 namespace
 {
-spot::twa_graph_ptr complement_tela_main(const spot::twa_graph_ptr& aut, bool* used_gcb)
+spot::twa_graph_ptr complement_tela_main(const spot::twa_graph_ptr& aut, tela_run* run)
 {
 	using namespace kofola;
 	spot::twa_graph_ptr aut_reduced;
@@ -623,8 +762,18 @@ spot::twa_graph_ptr complement_tela_main(const spot::twa_graph_ptr& aut, bool* u
 	// spot::twa_graph_ptr aut_tmp = nullptr;
 	if (kofola::has_value("tela", "yes", kofola::OPTIONS.params)) {
 		kofola::Elevatorization elev(aut_to_compl);
+		if (run && elev.needs_elevatorization(true)) {
+			if (run->stop_on_semidet) { return nullptr; }
+			run->semidet_nac = true;
+		}
 		aut_to_compl = p.run(elev.elevatorize(true));
-		if (used_gcb) { *used_gcb = has_gcb_partition(aut_to_compl); }
+		if (run) { run->used_gcb = has_gcb_partition(aut_to_compl); }
+	}
+
+	if (!kofola::has_value("nac_sat", "no", kofola::OPTIONS.params)) {
+		spot::twa_graph_ptr sat = saturate_buchi_nacs(aut_to_compl, get_uint_param("nac_sat_max", 8));
+		if (run && sat != aut_to_compl) { run->saturated = true; }
+		aut_to_compl = sat;
 	}
 
 	auto res = kofola::complement_sync(aut_to_compl);
