@@ -300,6 +300,16 @@ void kofola::Elevatorization::limit_deter(size_t part_index, size_t scc_idx)
     aut_->merge_edges();
 }
 
+bool kofola::Elevatorization::needs_elevatorization(bool only_non_buchi) const
+{
+    for (unsigned i = 0; i < info_->num_partitions_; i++) {
+        if (info_->part_to_type_map_.at(i) != PartitionType::NONDETERMINISTIC) { continue; }
+        if (only_non_buchi && info_->is_buchi_partition(i)) { continue; }
+        return true;
+    }
+    return false;
+}
+
 spot::twa_graph_ptr kofola::Elevatorization::elevatorize(bool only_non_buchi) 
 {
     auto aut_acc = aut_->get_acceptance();
@@ -316,7 +326,7 @@ spot::twa_graph_ptr kofola::Elevatorization::elevatorize(bool only_non_buchi)
         if (info_->part_to_type_map_.at(i) != PartitionType::NONDETERMINISTIC)
             continue;
         
-        bool is_buchi = info_->part_to_acc_map_.at(i).is_buchi();
+        bool is_buchi = info_->is_buchi_partition(i);
         if(is_buchi && only_non_buchi)
             continue;
         

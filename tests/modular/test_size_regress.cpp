@@ -214,3 +214,12 @@ TEST_CASE("generalized co-Büchi NACs get a round-robin Miyano-Hayashi partition
     CHECK(complement_with(small, {{"tela", "yes"}, {"gcb_portfolio_max", "0"}})->num_states() == 12);
     CHECK(complement_with(small, {{"tela", "yes"}})->num_states() == 5);
 }
+
+TEST_CASE("a NAC with a Büchi condition in a multi-colour automaton is not semi-determinized", "[size]") {
+    // acceptance Inf(0) | (Fin(1) & Inf(2)); the NAC carries only colour 0, so
+    // its condition is Inf(0), but acc_cond::is_buchi() on the restricted
+    // condition (3 sets) said no and the NAC was semi-determinized
+    auto aut = test_utils::load_automaton_from_file(dir + "buchi_partition.hoa");
+    REQUIRE(aut != nullptr);
+    CHECK(complement_with(aut, {{"tela", "yes"}, {"nac_tba", "no"}, {"nac_sat", "no"}})->num_states() == 23);
+}
