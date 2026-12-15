@@ -39,6 +39,7 @@ set(KOFOLA_SOURCES
     ${CMAKE_SOURCE_DIR}/src/determinization/determinize_alg_mh.cpp
     ${CMAKE_SOURCE_DIR}/src/determinization/determinize_tela.cpp
     ${CMAKE_SOURCE_DIR}/src/algorithms/complement_alg_mh.cpp
+    ${CMAKE_SOURCE_DIR}/src/algorithms/complement_alg_gcb.cpp
     ${CMAKE_SOURCE_DIR}/src/algorithms/complement_alg_ncsb.cpp
     ${CMAKE_SOURCE_DIR}/src/algorithms/complement_alg_ncsb_delay.cpp
     ${CMAKE_SOURCE_DIR}/src/algorithms/complement_alg_iadacs.cpp

@@ -845,6 +845,11 @@ namespace helpers {
 
         bool merge_iwa = kofola::has_value("merge_iwa", "yes", options.params);
         bool merge_det = kofola::has_value("merge_det", "yes", options.params);
+        // generalized co-Büchi NACs get their own partition with the round-robin
+        // Miyano-Hayashi procedure instead of being elevatorized (only for
+        // complementation; param gcb=no turns it off)
+        bool use_gcb = options.operation == "complement" &&
+            !kofola::has_value("gcb", "no", options.params);
 
         // mh_vw_split (default on for complementation into TELA/TGBA): when
         // merging IWAs, keep accepting IW SCCs that consist of a single state
@@ -958,6 +963,11 @@ namespace helpers {
                     scc_to_part_map[i] = part_index;
                     ++part_index;
                 }
+            } else if (use_gcb && helpers::is_accepting_nondetscc(scc_types, i) &&
+                       !kofola::complement_gcb::get_fin_colours(scc_inf, i).empty()) {
+                DEBUG_PRINT_LN("SCC " + std::to_string(i) + " is generalized co-Buchi");
+                part_to_type_map[part_index] = PartitionType::GENERALIZED_CO_BUCHI;
+                ++part_index;
             } else if (helpers::is_accepting_nondetscc(scc_types, i)) {
                 DEBUG_PRINT_LN("SCC " + std::to_string(i) + " is NAC");
                 part_to_type_map[part_index] = PartitionType::NONDETERMINISTIC;
@@ -1023,6 +1033,9 @@ namespace helpers {
                 case PartitionType::INITIAL_ALMOST_DETERMINISTIC:
                     alg = create_initial_almost_deterministic_algorithm(i);
                     break;
+                case PartitionType::GENERALIZED_CO_BUCHI:
+                    alg = create_generalized_co_buchi_algorithm(i);
+                    break;
                 default:
                     throw std::runtime_error("Strange SCC type found!");
             }
@@ -1042,6 +1055,11 @@ namespace helpers {
      * @param partition_index Index of the partition for which the algorithm is created.
      * @return Unique pointer to the abstract complementation algorithm for inherently weak SCCs.
      */
+    helpers::tnba_complement::abs_cmpl_alg_p
+    helpers::tnba_complement::create_generalized_co_buchi_algorithm(size_t partition_index) { // {{{
+        return std::make_unique<kofola::complement_gcb>(*(this->info_.get()), partition_index);
+    } // create_generalized_co_buchi_algorithm() }}}
+
     helpers::tnba_complement::abs_cmpl_alg_p 
     helpers::tnba_complement::create_inherently_weak_algorithm(size_t partition_index) { // {{{
         return std::make_unique<kofola::complement_mh>(*(this->info_.get()), partition_index);

@@ -124,6 +124,9 @@ The complementation and the inclusion checking might be adjusted by the followin
 | `compl_via_det_max_states` / `compl_via_det_max_aps` | number | Only try `compl_via_det` on inputs with at most this many states (default 30) / APs (default 6) |
 | `compl_via_det_factor` / `compl_via_det_cap` | number | Give up the determinization after `min(cap, max(200, factor * n))` states, where `n` is the size of the normal complement (defaults 10 / 2000) |
 | `compl_via_det_level` | `high`,`low` | Spot postprocessing level of the dual (default `high`) |
+| `gcb` | `yes`,`no` | `--complement` with `tela=yes`: a nondeterministic accepting SCC whose condition is generalized co-Büchi gets its own partition, complemented by Miyano-Hayashi with a round robin over the colours (at most `k * 3^n` states), instead of being semi-determinized (default `yes`) |
+| `gcb_mode` | `rr`,`gen` | Procedure for those partitions: `rr` (default) has one breakpoint and a round robin over the colours; `gen` has one breakpoint per colour and emits one Büchi colour for each (generalized Büchi) |
+| `gcb_portfolio_max` | number | If the complement with a generalized co-Büchi partition has at most this many states, the complement with that SCC semi-determinized is also computed and the smaller one is kept (default `200`; `0` turns it off) |
 
 ## Testing
 

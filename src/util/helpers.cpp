@@ -491,6 +491,7 @@ namespace kofola
       case PartitionType::STRONGLY_DETERMINISTIC: return os << "Strongly deterministic";
       case PartitionType::NONDETERMINISTIC: return os << "Nondeterministic";
       case PartitionType::INITIAL_ALMOST_DETERMINISTIC: return os << "Initial almost deterministic";
+      case PartitionType::GENERALIZED_CO_BUCHI: return os << "Generalized co-Buchi";
       default: throw std::runtime_error("Undefined partition type");
     }
   }
@@ -509,6 +510,7 @@ const std::set<std::string> KNOWN_PARAMS = {
 	"mh_eager", "mh_vw_split", "safra-sim", "det_fallback", "det_fallback_max",
 	"compl_via_det", "compl_via_det_max_states", "compl_via_det_max_aps",
 	"compl_via_det_factor", "compl_via_det_cap", "compl_via_det_level",
+	"gcb", "gcb_mode", "gcb_portfolio_max",
 };
 
 /// parse string with parameters of the form "key=value;flag;..."; a bare
