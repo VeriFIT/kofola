@@ -441,20 +441,22 @@ mstate_col_set complement_safra::get_succ_active(
   // next_nondetstates.size() << "\n";
   // New incoming states Top level is 0, if we enter the SCC, we need more
   // braces Order each entry states since each run can have accepting runs
+  // all states entering the partition in this step share one new top-level
+  // brace (their runs merge, as in Safra's root); a brace per entering state
+  // splits otherwise equal macrostates by the order of the state numbers
+  int entry_brace = -1;
   for (unsigned dst : reach_diff) {
     // states of other partitions (or of no partition) are not tracked here
     if (this->info_.st_to_part_map_.at(dst) != static_cast<int>(this->part_index_)) { continue; }
-    // put them all in top brace 0
-    int newb = braces.size();
-    // Step A1
-    auto i = succ_nodes.emplace(dst, newb);
-    DEBUG_PRINT_LN("succ_nodes: " + std::to_string(succ_nodes));
-    // If the state has not been added
-    // means dst is already existing
-    if (i.second || i.first->second == -1) {
-      // If the state has not been added
+    if (entry_brace < 0) {
+      entry_brace = braces.size();
       braces.push_back(-1); // top level, so parent is -1
-      i.first->second = newb;
+    }
+    // Step A1
+    auto i = succ_nodes.emplace(dst, entry_brace);
+    DEBUG_PRINT_LN("succ_nodes: " + std::to_string(succ_nodes));
+    if (!i.second && i.first->second == -1) {
+      i.first->second = entry_brace;
     }
   }
 
