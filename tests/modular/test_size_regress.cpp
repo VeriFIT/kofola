@@ -258,3 +258,19 @@ TEST_CASE("a bounded elevatorization gives up after its budget", "[size][regress
     elev_bounded.set_max_states(aut->num_states());
     CHECK_THROWS_AS(elev_bounded.elevatorize(), kofola::det_budget_exceeded);
 }
+
+TEST_CASE("generalized co-Büchi NACs get a round-robin Miyano-Hayashi partition", "[size]") {
+    // a nondeterministic SCC with the condition Fin(0) | Fin(1): it used to be
+    // semi-determinized like any other non-Büchi NAC
+    auto aut = test_utils::load_automaton_from_file(dir + "gcb_partition.hoa");
+    REQUIRE(aut != nullptr);
+    CHECK(complement_with(aut, {{"tela", "yes"}, {"gcb", "no"}})->num_states() == 17);
+    CHECK(complement_with(aut, {{"tela", "yes"}})->num_states() == 10);
+    CHECK(complement_with(aut, {{"tela", "yes"}, {"gcb_mode", "gen"}})->num_states() == 8);
+
+    // the elevatorized complement is tried as well when the result is small
+    auto small = test_utils::load_automaton_from_file(dir + "gcb_portfolio.hoa");
+    REQUIRE(small != nullptr);
+    CHECK(complement_with(small, {{"tela", "yes"}, {"gcb_portfolio_max", "0"}})->num_states() == 12);
+    CHECK(complement_with(small, {{"tela", "yes"}})->num_states() == 5);
+}
