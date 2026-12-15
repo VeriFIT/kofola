@@ -71,6 +71,9 @@ namespace kofola
         /// than @p max_states states (0 = no limit)
         void set_max_states(unsigned max_states) { max_states_ = max_states; }
 
+        /// does elevatorize(only_non_buchi) semi-determinize some component?
+        bool needs_elevatorization(bool only_non_buchi=false) const;
+
         void limit_deter(size_t part_index, size_t scc_idx);
 
         void create_deter_part(size_t scc_idx, kofola::AccClause disjunct);
