@@ -9,6 +9,27 @@
 #include "util/helpers.hpp"
 #include <spot/twa/twagraph.hh>
 
+namespace {
+// runs `body` with the parameters kofola's main() sets by default plus
+// raw=yes, and restores the global options afterwards
+template <class F>
+void with_raw_params(const std::string& operation, F body) {
+    struct options_guard {
+        kofola::options saved = kofola::OPTIONS;
+        ~options_guard() { kofola::OPTIONS = saved; }
+    } guard;
+    kofola::OPTIONS.operation = operation;
+    kofola::OPTIONS.output_type = "tela";
+    kofola::OPTIONS.params["merge_iwa"] = "yes";
+    kofola::OPTIONS.params["merge_det"] = (operation == "determinize") ? "no" : "yes";
+    kofola::OPTIONS.params["sim-ms-prune"] = "yes";
+    kofola::OPTIONS.params["raw"] = "yes";
+    body();
+}
+
+const std::string dir = "tests/test_data/many_aps/";
+}
+
 TEST_CASE("letter_classes partitions the labels into the coarsest classes", "[letter_classes]") {
     auto dict = spot::make_bdd_dict();
     auto aut = spot::make_twa_graph(dict);
@@ -51,4 +72,16 @@ TEST_CASE("letter_classes partitions the labels into the coarsest classes", "[le
     aut->new_edge(1, 0, c);
     CHECK(kofola::letter_classes(aut, std::set<unsigned>{0, 1}).size() == 7);
     CHECK(kofola::letter_classes(aut, std::set<unsigned>{0, 1}, 1).size() == 3);
+}
+
+TEST_CASE("complementation with many APs uses classes of letters", "[letter_classes][regression]") {
+    // 14 APs: enumerating all assignments made 1.6M edges (and took seconds)
+    auto aut = test_utils::load_automaton_from_file(dir + "many_aps.hoa");
+    REQUIRE(aut != nullptr);
+    with_raw_params("complement", [&]() {
+        auto res = kofola::complement_tela(aut);
+        CHECK(res->num_states() == 120);
+        CHECK(res->num_edges() < 100000);
+        CHECK(test_utils::test_complement_equivalence(aut, false));
+    });
 }
