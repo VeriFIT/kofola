@@ -122,10 +122,9 @@ namespace kofola {
         kofola::SCCToSCCSetMap scc_to_pred_sccs_map_;
         kofola::Simulation dir_sim_;
 
-        /// support of each state of the input automaton
-        std::vector<bdd> support_;
-        /// propositions compatible with all transitions of a state
-        std::vector<bdd> compat_;
+        /// letter_classes() of the edges leaving a reach set (many uberstates
+        /// share their reach set)
+        std::map<std::set<unsigned>, std::vector<bdd>> letter_classes_;
         /// is accepting for states
         std::vector<bool> is_accepting_;
 

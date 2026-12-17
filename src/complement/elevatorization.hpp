@@ -94,12 +94,6 @@ namespace kofola
         unsigned old_aut_num_states_;
         spot::scc_info si_;
 
-        // Support for each state of the source automaton.
-        std::vector<bdd> support_;
-
-        // Propositions compatible with all transitions of a state.
-        std::vector<bdd> compat_;
-
         // Whether a SCC is deterministic or not
         std::string scc_types_;
 

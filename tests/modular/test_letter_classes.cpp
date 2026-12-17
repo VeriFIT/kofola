@@ -85,3 +85,16 @@ TEST_CASE("complementation with many APs uses classes of letters", "[letter_clas
         CHECK(test_utils::test_complement_equivalence(aut, false));
     });
 }
+
+TEST_CASE("determinization with many APs uses classes of letters", "[letter_classes][regression][determinize]") {
+    // 14 APs: enumerating all assignments made 197k edges
+    auto aut = test_utils::load_automaton_from_file(dir + "many_aps_det.hoa");
+    REQUIRE(aut != nullptr);
+    with_raw_params("determinize", [&]() {
+        auto res = kofola::determinize_tela(aut);
+        CHECK(res->num_states() == 14);
+        CHECK(res->num_edges() < 1000);
+        CHECK(test_utils::test_determinize_equivalence(aut) ==
+              test_utils::determinize_check::passed);
+    });
+}

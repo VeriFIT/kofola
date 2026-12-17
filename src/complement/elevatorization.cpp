@@ -37,8 +37,6 @@ kofola::Elevatorization::Elevatorization(const spot::twa_graph_ptr& aut)
       aut_(aut),
       old_aut_num_states_(aut->num_states()),
       si_(aut_, spot::scc_info_options::ALL),
-      support_(old_aut_num_states_),
-      compat_(old_aut_num_states_),
       scc_types_(),
       partitions_(),
       new_inf_col_(0),
@@ -47,19 +45,7 @@ kofola::Elevatorization::Elevatorization(const spot::twa_graph_ptr& aut)
     // if we work with TELA, we need to properly determine SCC acceptance
     // Spot's is_acceptance might say unknown for Fin conditions
     si_.determine_unknown_acceptance();
-    
-    // Generate bdd supports and compatible options for each state.
-    // Also check if all its transitions are accepting.
-    for (unsigned i = 0; i < old_aut_num_states_; ++i) {
-        bdd res_support = bddtrue;
-        bdd res_compat = bddfalse;
-        for (const auto &out: aut->out(i)) {
-            res_support &= bdd_support(out.cond);
-            res_compat |= out.cond;
-        }
-        support_[i] = res_support;
-        compat_[i] = res_compat;
-    }
+
     // obtain the types of each SCC
     scc_types_ = helpers::get_scc_types(si_);
     // find out the DACs and NACs
@@ -217,26 +203,13 @@ void kofola::Elevatorization::create_deter_part(size_t scc_idx, kofola::AccClaus
         DEBUG_PRINT_LN("Processing det state: " + std::to_string(current) + " as spot state " + std::to_string(det_state_to_spot_state[current]));
         
         // symbols processing
-        bdd msupport = bddtrue;
-        bdd n_s_compat = bddfalse;
-        const std::set<unsigned> &reach_set = current.R;
-
-        // TODO might cache it
-        for (unsigned s: reach_set) {
-            if(old_aut_num_states_ <= s) {
-                continue; // skip newly created states
-            }
-            msupport &= support_[s];
-            n_s_compat |= compat_[s];
-        }
-
-        bdd all = n_s_compat;
-        
-        // iterate over all symbols
-        while (all != bddfalse) {
-            bdd letter = bdd_satoneset(all, msupport, bddfalse);
-            all -= letter;
-
+        // iterate over the classes of letters that the edges leaving R do not
+        // distinguish (see kofola::letter_classes()), not over all assignments
+        // of the atomic propositions; the newly created states are skipped,
+        // and B is a subset of R, so the classes are fine for B as well.  (The
+        // edges added to the original states so far are copies of their old
+        // labels, so they do not change the classes.)
+        for (const bdd& letter : kofola::letter_classes(aut_, current.R, old_aut_num_states_)) {
             DEBUG_PRINT_LN("symbol: " + std::to_string(letter));
             
             auto all_succs_R = get_succ_excluding_colors(current.R, letter, fins);
