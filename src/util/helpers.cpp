@@ -21,6 +21,7 @@
 #include <iostream>
 #include "helpers.hpp"
 
+#include <algorithm>
 #include <vector>
 #include <sstream>
 
@@ -481,6 +482,63 @@ namespace kofola
   {
     return input.end() != std::find_if(input.begin(), input.end(),
         [=](unsigned x) { return vec_acceptance[x]; });
+  }
+
+  std::vector<bdd> letter_classes(const std::vector<bdd>& labels)
+  {
+    // distinct labels, in the order of their first occurrence
+    std::vector<bdd> distinct;
+    std::set<int> seen;
+    bdd all = bddfalse;
+    for (const bdd& l : labels) {
+      if (l == bddfalse || !seen.insert(l.id()).second) { continue; }
+      distinct.push_back(l);
+      all |= l;
+    }
+
+    std::vector<bdd> blocks;
+    if (all == bddfalse) { return blocks; }
+    blocks.push_back(all);
+    std::vector<bdd> refined;
+    for (const bdd& l : distinct) {
+      refined.clear();
+      for (const bdd& b : blocks) {
+        bdd in = b & l;
+        if (in == bddfalse || in == b) {
+          refined.push_back(b);
+        } else {
+          refined.push_back(in);
+          refined.push_back(b - in);
+        }
+      }
+      std::swap(blocks, refined);
+    }
+
+    // Order the blocks as the full assignments used to be enumerated (by
+    // bdd_satoneset(all, support, bddfalse) and removing the letter): that
+    // gives the assignments in lexicographic order (the variables by their
+    // level, false before true), so a block is first reached by its least
+    // assignment.  The constructions number the states in the order they
+    // discover them, and the input of some of them is the output of another
+    // (the elevator automaton is determinized), whose state count may then
+    // depend on that numbering; keeping the order keeps the results.
+    bdd support = bddtrue;
+    for (const bdd& l : distinct) { support &= bdd_support(l); }
+    std::vector<std::pair<std::vector<bool>, bdd>> keyed;
+    keyed.reserve(blocks.size());
+    for (const bdd& b : blocks) {
+      std::vector<bool> key;   // values of the least assignment in 'b'
+      for (bdd m = bdd_satoneset(b, support, bddfalse); m != bddtrue; ) {
+        const bool low = (bdd_low(m) != bddfalse);
+        key.push_back(!low);
+        m = low ? bdd_low(m) : bdd_high(m);
+      }
+      keyed.emplace_back(std::move(key), b);
+    }
+    std::sort(keyed.begin(), keyed.end(),
+      [](const auto& x, const auto& y) { return x.first < y.first; });
+    for (size_t i = 0; i < keyed.size(); ++i) { blocks[i] = keyed[i].second; }
+    return blocks;
   }
 
   std::ostream& operator<<(std::ostream& os, const PartitionType& parttype)
