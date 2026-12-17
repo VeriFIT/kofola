@@ -1526,6 +1526,10 @@ namespace helpers {
 
         assert(init_vec.size() == 1);
         result->set_init_state(init_vec[0]);
+        // one edge was created per letter class; join those that go to the
+        // same target with the same colours (Spot's postprocessing does this
+        // too, but it is skipped with raw=yes and for many APs)
+        result->merge_edges();
 
         if (kofola::LOG_VERBOSITY > 0) {
             spot::print_hoa(std::cerr, result);
