@@ -25,6 +25,7 @@
 #include <spot/twaalgos/sccfilter.hh>
 #include "complement_tela.hpp"
 #include "../algorithms/complement_alg_gcb.hpp"
+#include "../algorithms/complement_alg_safra.hpp"
 #include "../util/util.hpp"
 #include "decomposer.hpp"
 #include "elevatorization.hpp"
@@ -110,6 +111,9 @@ bool smaller_aut(const spot::twa_graph_ptr& lhs, const spot::twa_graph_ptr& rhs)
 	return lhs->num_sets() < rhs->num_sets();
 }
 
+/// default bound on the result size for the nac_sat and safra-sim portfolios
+constexpr unsigned PORTFOLIO_MAX = 20000;
+
 /// information exchanged with complement_tela_main()
 struct tela_run
 {
@@ -122,6 +126,8 @@ struct tela_run
 	bool semidet_nac = false;
 	/// out: saturate_buchi_nacs() changed the automaton
 	bool saturated = false;
+	/// out: Safra's simulation-based pruning removed a label
+	bool safra_pruned = false;
 };
 
 /// the complementation procedure itself (without the portfolio)
@@ -562,16 +568,22 @@ spot::twa_graph_ptr kofola::complement_tela(const spot::twa_graph_ptr& aut)
 	const bool tba_route = kofola::has_value("tela", "yes", kofola::OPTIONS.params) &&
 		nac_tba != "no";
 
-	// Portfolio for the saturation of Büchi NACs: it makes the complement
-	// smaller on average, but larger on some (mostly small) inputs; if the
-	// result is small, the complement without saturation is also computed
-	const unsigned sat_max = get_uint_param("nac_sat_portfolio_max", 200);
+	// Portfolios for the saturation of Büchi NACs and for Safra's
+	// simulation-based pruning: both make the raw complement smaller on
+	// average, but the reduced complement is sometimes (much) larger; if the
+	// result has at most *_portfolio_max states, the complement without
+	// the respective step is also computed
+	const unsigned sat_max = get_uint_param("nac_sat_portfolio_max", PORTFOLIO_MAX);
 	const bool sat_portfolio = (sat_max > 0) &&
 		!kofola::has_value("nac_sat", "no", kofola::OPTIONS.params) &&
 		!kofola::skip_reduction(kofola::OPTIONS.params);
+	const unsigned sim_max = get_uint_param("safra_sim_portfolio_max", PORTFOLIO_MAX);
+	const bool sim_portfolio = (sim_max > 0) &&
+		!kofola::has_value("safra-sim", "no", kofola::OPTIONS.params) &&
+		!kofola::skip_reduction(kofola::OPTIONS.params);
 
 	spot::twa_graph_ptr copy = nullptr;
-	if (via_det || gcb_portfolio || tba_route || sat_portfolio) { // the complementation below may modify its input
+	if (via_det || gcb_portfolio || tba_route || sat_portfolio || sim_portfolio) { // the complementation below may modify its input
 		copy = spot::make_twa_graph(aut, spot::twa::prop_set::all());
 	}
 
@@ -609,7 +621,20 @@ spot::twa_graph_ptr kofola::complement_tela(const spot::twa_graph_ptr& aut)
 		auto changes = route;
 		changes["nac_sat"] = "no";
 		spot::twa_graph_ptr alt = attempt(changes, nullptr);
-		if (smaller_aut(alt, res)) { res = alt; }
+		if (smaller_aut(alt, res)) {
+			res = alt;
+			route = changes;
+		}
+	}
+
+	if (sim_portfolio && run.safra_pruned && res->num_states() <= sim_max) {
+		auto changes = route;
+		changes["safra-sim"] = "no";
+		spot::twa_graph_ptr alt = attempt(changes, nullptr);
+		if (smaller_aut(alt, res)) {
+			res = alt;
+			route = changes;
+		}
 	}
 
 	if (gcb_portfolio && run.used_gcb && res->num_states() <= gcb_max) {
@@ -782,8 +807,10 @@ spot::twa_graph_ptr complement_tela_main(const spot::twa_graph_ptr& aut, tela_ru
 		aut_to_compl = sat;
 	}
 
+	kofola::complement_safra::pruned_any = false;
 	auto res = kofola::complement_sync(aut_to_compl);
 	DEBUG_PRINT_LN("finished call to run_new()");
+	if (run) { run->safra_pruned = kofola::complement_safra::pruned_any; }
 
 	return apply_postprocessing(res, aut_reduced);
 }

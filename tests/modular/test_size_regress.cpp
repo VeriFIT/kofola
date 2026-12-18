@@ -186,6 +186,15 @@ TEST_CASE("Safra prunes tree labels simulated by an older label", "[size]") {
     CHECK(pruned->num_states() == 8);
 }
 
+TEST_CASE("the complement without Safra's pruning is kept when it is smaller", "[size]") {
+    // state-of-buchi binary-encoding r-1.40-f-0.10--30: the pruning makes the
+    // raw complement smaller (709 -> 678), but the reduced one larger
+    auto aut = test_utils::load_automaton_from_file(dir + "safra_sim_portfolio.hoa");
+    REQUIRE(aut != nullptr);
+    CHECK(complement_with(aut, {{"safra_sim_portfolio_max", "0"}})->num_states() == 348);
+    CHECK(complement_with(aut)->num_states() == 88);
+}
+
 TEST_CASE("det_fallback keeps Spot's determinization when it is smaller", "[size][determinize]") {
     // tela/rand-17 has a nondeterministic accepting SCC
     auto aut = test_utils::load_automaton_from_file(dir + "post_portfolio.hoa");

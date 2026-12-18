@@ -510,7 +510,7 @@ const std::set<std::string> KNOWN_PARAMS = {
 	"mh_eager", "mh_vw_split", "safra-sim", "det_fallback", "det_fallback_max",
 	"compl_via_det", "compl_via_det_max_states", "compl_via_det_max_aps",
 	"compl_via_det_factor", "compl_via_det_cap", "compl_via_det_level",
-	"gcb", "gcb_mode", "gcb_portfolio_max", "nac_tba", "nac_sat", "nac_sat_max", "nac_sat_portfolio_max",
+	"gcb", "gcb_mode", "gcb_portfolio_max", "nac_tba", "nac_sat", "nac_sat_max", "nac_sat_portfolio_max", "safra_sim_portfolio_max",
 };
 
 /// parse string with parameters of the form "key=value;flag;..."; a bare
