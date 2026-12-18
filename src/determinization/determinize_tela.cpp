@@ -100,8 +100,6 @@ namespace kofola
           reachable_vector_(),
           scc_to_pred_sccs_map_(),
           dir_sim_(),
-          support_(aut->num_states(), bddtrue),
-          compat_(aut->num_states(), bddfalse),
           is_accepting_(aut->num_states(), false),
           num_colours_(0),
           final_code_(spot::acc_cond::acc_code::f()),
@@ -112,20 +110,14 @@ namespace kofola
           cnt_state_(0),
           show_names_(kofola::skip_reduction(kofola::OPTIONS.params))
     {
-        // compute supports, compatible symbols and accepting states
+        // compute accepting states
         for (unsigned i = 0; i < this->aut_->num_states(); ++i) {
-            bdd res_support = bddtrue;
-            bdd res_compat = bddfalse;
             bool accepting = true;
             bool has_transitions = false;
             for (const auto& out : this->aut_->out(i)) {
                 has_transitions = true;
-                res_support &= bdd_support(out.cond);
-                res_compat |= out.cond;
                 if (!out.acc) { accepting = false; }
             }
-            this->support_[i] = res_support;
-            this->compat_[i] = res_compat;
             this->is_accepting_[i] = accepting && has_transitions;
         }
 
@@ -426,27 +418,24 @@ namespace kofola
 
             DEBUG_PRINT_LN("processing " + std::to_string(us_num) + ": " + us.to_string());
 
-            // compute support of all available states
-            bdd msupport = bddtrue;
-            bdd n_s_compat = bddfalse;
             const std::set<unsigned>& reach_set = us.get_reach_set();
 
-            for (unsigned s : reach_set) {
-                msupport &= support_[s];
-                n_s_compat |= compat_[s];
+            // Iterate over the classes of letters that the edges leaving the
+            // reach set do not distinguish (see kofola::letter_classes()), not
+            // over all assignments of the atomic propositions.  The classes
+            // cover only the symbols with some edge from the reach set; the
+            // other ones have no successor at all, so we simply omit those
+            // edges and leave the result incomplete.  Complementation instead
+            // redirects them to an *accepting* sink; here the dual would be a
+            // rejecting sink, which is never needed to accept a word.  Note
+            // that an uberstate with an empty reach set has no class and hence
+            // becomes a dead end, as it should.
+            auto it_classes = this->letter_classes_.find(reach_set);
+            if (this->letter_classes_.end() == it_classes) {
+                it_classes = this->letter_classes_.emplace(
+                    reach_set, kofola::letter_classes(this->aut_, reach_set)).first;
             }
-
-            // Symbols outside of 'n_s_compat' have no successor at all, so we
-            // simply omit those edges and leave the result incomplete.
-            // Complementation instead redirects them to an *accepting* sink;
-            // here the dual would be a rejecting sink, which is never needed to
-            // accept a word.  Note that an uberstate with an empty reach set has
-            // n_s_compat == bddfalse and hence becomes a dead end, as it should.
-            bdd all = n_s_compat;
-            while (all != bddfalse) { // iterate over all symbols
-                bdd letter = bdd_satoneset(all, msupport, bddfalse);
-                all -= letter;
-
+            for (const bdd& letter : it_classes->second) {
                 DEBUG_PRINT_LN("symbol: " + std::to_string(letter));
 
                 state_taggedcol succ = this->get_succ_uberstate(us, letter);
@@ -528,6 +517,10 @@ namespace kofola
 
         result->set_init_state(init_state);
         result->prop_universal(true);
+        // one edge was created per letter class; join those that go to the
+        // same target with the same colours (Spot's postprocessing does this
+        // too, but it is skipped with raw=yes and for many APs)
+        result->merge_edges();
 
         if (kofola::LOG_VERBOSITY > 0) {
             spot::print_hoa(std::cerr, result);

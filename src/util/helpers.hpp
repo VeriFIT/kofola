@@ -229,6 +229,33 @@ namespace kofola
     return successors;
   } // get_all_successors_in_scc() }}}
 
+  /// The coarsest partition of the union of 'labels' into nonempty blocks such
+  /// that each block is either included in or disjoint from every label.  All
+  /// letters of a block therefore enable the same edges, and the blocks can
+  /// be used as the symbols of a subset-like construction in place of the
+  /// (exponentially many) full assignments of the atomic propositions.  The
+  /// constructions only test edges with bdd_implies(symbol, cond), which gives
+  /// the same answer for every letter of a block.  The blocks are ordered by
+  /// their least assignment (the variables by level, false before true), the
+  /// order in which the constructions used to enumerate the letters.
+  std::vector<bdd> letter_classes(const std::vector<bdd>& labels);
+
+  /// letter_classes() of the labels of the edges leaving 'states'; states
+  /// >= 'bound' are skipped
+  template <class T>
+  std::vector<bdd> letter_classes(
+    const spot::const_twa_graph_ptr&  aut,
+    const T&                          states,
+    unsigned                          bound = -1U)
+  { // {{{
+    std::vector<bdd> labels;
+    for (unsigned s : states) {
+      if (s >= bound) { continue; }
+      for (const auto &t : aut->out(s)) { labels.push_back(t.cond); }
+    }
+    return letter_classes(labels);
+  } // letter_classes() }}}
+
   /// checks whether an element is in a container with find()
   template <class T, class C>
   inline bool is_in(const T& elem, const C& container)

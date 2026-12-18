@@ -1301,6 +1301,49 @@ namespace helpers {
         return sink_state_;
     }
 
+    const std::vector<bdd> &helpers::tnba_complement::get_letter_classes(
+            const std::set<unsigned> &reach_set) { // {{{
+        auto it = this->letter_classes_.find(reach_set);
+        if (this->letter_classes_.end() != it) { return it->second; }
+
+        // The classes have to give the same successors as the full assignments
+        // of the variables in the support of the reach set ('msupport') that
+        // were used here before.  For a state of the reach set, the support of
+        // its labels is in 'msupport', so its labels are used as they are.
+        //
+        // The partial macrostates may, however, contain states outside of the
+        // reach set: simulation pruning removes a state from the reach set when
+        // a state simulating it is there, but algorithms (e.g., the safe states
+        // of NCSB or the runs of INIT_ALMOST_DET) can keep the removed state and
+        // later ask for its successors.  Every such state is simulated by a
+        // state of the reach set (by induction on the run, the simulation being
+        // transitive).  An assignment 'a' of 'msupport' enables an edge of such
+        // a state with the label 'c' iff a => c, i.e., iff 'a' satisfies 'c'
+        // with the other variables quantified universally; that projection of
+        // 'c' is used to refine the classes.
+        bdd msupport = bddtrue;
+        for (unsigned s: reach_set) { msupport &= get_support_at(s); }
+        std::vector<bdd> labels;
+        auto add_labels = [&](unsigned s, bool project) {
+            for (const auto &t: this->aut_->out(s)) {
+                labels.push_back(project ?
+                    bdd_forall(t.cond, bdd_exist(bdd_support(t.cond), msupport)) : t.cond);
+            }
+        };
+        for (unsigned s: reach_set) { add_labels(s, false); }
+        if (this->sim_prune_) {
+            std::set<unsigned> simulated;
+            for (const auto &pr: this->dir_sim_) {
+                if (reach_set.count(pr.second) > 0 && reach_set.count(pr.first) == 0) {
+                    simulated.insert(pr.first);
+                }
+            }
+            for (unsigned s: simulated) { add_labels(s, true); }
+        }
+        return this->letter_classes_.emplace(
+                reach_set, kofola::letter_classes(labels)).first->second;
+    } // get_letter_classes() }}}
+
     /// new modular complementation procedure
     spot::twa_graph_ptr
     helpers::tnba_complement::run_new() { // {{{
@@ -1337,15 +1380,10 @@ namespace helpers {
 
             DEBUG_PRINT_LN("processing " + std::to_string(us_num) + ": " + us.to_string());
 
-            // compute support of all available states
-            // TODO: this should be cached for each reach_set
-            bdd msupport = bddtrue;
+            // the symbols enabled in some state of the reach set
             bdd n_s_compat = bddfalse;
             const std::set<unsigned> &reach_set = us.get_reach_set();
-
-            // compute the occurred variables in the outgoing transitions of ms, stored in msupport
             for (unsigned s: reach_set) {
-                msupport &= get_support_at(s);
                 n_s_compat |= get_compat_at(s);
             }
 
@@ -1361,11 +1399,13 @@ namespace helpers {
                 us_post.emplace_back(std::make_pair(!all, std::move(succs)));
             }
 
-            // iterate over all symbols
-            while (all != bddfalse) {
-                bdd letter = bdd_satoneset(all, msupport, bddfalse);
-                all -= letter;
-
+            // iterate over the classes of letters that the successor
+            // computation does not distinguish, instead of over all
+            // assignments of the atomic propositions (exponentially many in
+            // their number); the letters outside of 'all' go to the sink only
+            for (const bdd &cls: get_letter_classes(reach_set)) {
+                bdd letter = cls & all;
+                if (letter == bddfalse) { continue; }
                 DEBUG_PRINT_LN("symbol: " + std::to_string(letter));
 
                 vec_state_taggedcol succs = this->get_succ_uberstates(us, letter);
@@ -1486,6 +1526,10 @@ namespace helpers {
 
         assert(init_vec.size() == 1);
         result->set_init_state(init_vec[0]);
+        // one edge was created per letter class; join those that go to the
+        // same target with the same colours (Spot's postprocessing does this
+        // too, but it is skipped with raw=yes and for many APs)
+        result->merge_edges();
 
         if (kofola::LOG_VERBOSITY > 0) {
             spot::print_hoa(std::cerr, result);

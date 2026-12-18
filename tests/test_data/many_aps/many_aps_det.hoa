@@ -1,0 +1,16 @@
+HOA: v1
+name: "many APs, few distinct edge labels (determinization)"
+States: 2
+Start: 0
+AP: 14 "p0" "p1" "p2" "p3" "p4" "p5" "p6" "p7" "p8" "p9" "p10" "p11" "p12" "p13"
+acc-name: Buchi
+Acceptance: 1 Inf(0)
+properties: trans-labels explicit-labels trans-acc
+--BODY--
+State: 0
+[t] 0
+[0 & !13 | 1&2&3] 1
+State: 1
+[4 | 5 | 8&9] 1 {0}
+[6 & !7 | 10&11&12] 0
+--END--

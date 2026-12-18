@@ -141,6 +141,10 @@ namespace helpers
         // Propositions compatible with all transitions of a state.
         std::vector<bdd> compat_;
 
+        // letter_classes() of the edges leaving a reach set (many uberstates
+        // share their reach set), see get_letter_classes()
+        std::map<std::set<unsigned>, std::vector<bdd>> letter_classes_;
+
         // is accepting for states
         std::vector<bool> is_accepting_;
 
@@ -425,6 +429,10 @@ namespace helpers
         unsigned int get_cnt_state_();
 
         void inc_cnt_state_();
+
+        /// the classes of letters that the successor computation of an
+        /// uberstate with the reach set 'reach_set' does not distinguish
+        const std::vector<bdd>& get_letter_classes(const std::set<unsigned>& reach_set);
 
         ///
         bdd get_support_at(unsigned s);
