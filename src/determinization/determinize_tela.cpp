@@ -12,7 +12,12 @@
 
 #include <spot/twaalgos/hoa.hh>
 #include <spot/twaalgos/isdet.hh>
+#include <utility>
 #include <spot/twaalgos/postproc.hh>
+#include <spot/misc/optionmap.hh>
+#include <spot/twaalgos/zlktree.hh>
+#include <spot/twaalgos/parity.hh>
+#include <spot/twaalgos/simulation.hh>
 
 namespace kofola
 {
@@ -266,6 +271,9 @@ namespace kofola
             const uberstate* us_new = this->num_to_uberstate_map_[this->cnt_state_].get();
             auto jt_bool_pair = this->uberstate_to_num_map_.insert({us_new, this->cnt_state_});
             ++this->cnt_state_;
+            if (0 != this->max_states_ && this->cnt_state_ > this->max_states_) {
+                throw det_budget_exceeded();
+            }
             return jt_bool_pair.first->second;
         } else { // found
             return it->second;
@@ -595,7 +603,9 @@ namespace kofola
         //    e.g., when the language is not DBA-recognizable);
         //  - the reduction may need more than the SPOT_MAX_ACCSETS colours Spot
         //    can represent, even though the automaton we produced fits.
-        auto postprocess = [&](bool simulations) -> spot::twa_graph_ptr {
+        auto postprocess = [&](bool simulations,
+                               spot::postprocessor::optimization_level level)
+                -> spot::twa_graph_ptr {
             spot::option_map opts;
             if (!simulations) {
                 opts.set("simul", 0);
@@ -605,7 +615,7 @@ namespace kofola
 
             spot::postprocessor p(&opts);
             p.set_pref(spot::postprocessor::Deterministic);
-            p.set_level(spot::postprocessor::Low);
+            p.set_level(level);
             if (want_buchi) {
                 p.set_type(spot::postprocessor::Buchi);
             } else if (want_tgba) {
@@ -622,9 +632,44 @@ namespace kofola
             return nullptr;
         };
 
-        if (auto post = postprocess(reduce)) {
-            kofola::warn_if_labels_dropped(det, post);
-            return post;
+        // Among the deterministic candidates, the smallest one (by states, then
+        // colours) is kept.
+        spot::twa_graph_ptr best = nullptr;
+        auto consider = [&](const spot::twa_graph_ptr& cand) {
+            if (!cand || !spot::is_deterministic(cand)) { return; }
+            if (!best ||
+                std::make_pair(cand->num_states(), cand->num_sets()) <
+                std::make_pair(best->num_states(), best->num_sets())) {
+                best = cand;
+            }
+        };
+
+        // (a) Spot's Low level (the only candidate without a reduction, or
+        //     with det_portfolio=no)
+        consider(postprocess(reduce, spot::postprocessor::Low));
+
+        if (reduce && !kofola::has_value("det_portfolio", "no", kofola::OPTIONS.params)) {
+            // (b) Spot's High level (includes WDBA minimization)
+            spot::twa_graph_ptr high = postprocess(true, spot::postprocessor::High);
+            consider(high);
+
+            // (c) ACD to parity + simulation, only for the Emerson-Lei output
+            //     (parity is one) and only when affordable
+            if (!want_type && high && high->num_states() <= 4096) {
+                try {
+                    spot::twa_graph_ptr r = spot::acd_transform(high);
+                    r = spot::reduce_parity(r);
+                    r = spot::reduce_direct_sim(r);
+                    r = spot::reduce_parity(r);
+                    consider(r);
+                }
+                catch (const std::runtime_error&) { }
+            }
+        }
+
+        if (best) {
+            kofola::warn_if_labels_dropped(det, best);
+            return best;
         }
 
         if (want_type) {
@@ -635,7 +680,7 @@ namespace kofola
             // over raw=yes and the size heuristic, so retry with them - only
             // now, as they may be expensive.
             if (!reduce) {
-                if (auto post = postprocess(true)) {
+                if (auto post = postprocess(true, spot::postprocessor::Low)) {
                     kofola::warn_if_labels_dropped(det, post);
                     return post;
                 }
@@ -659,10 +704,14 @@ namespace kofola
     } // is_colour_limit_error() }}}
 
     /// Spot's determinization of 'aut', used when the modular construction
-    /// cannot represent its acceptance condition with Spot's colours
-    static spot::twa_graph_ptr spot_determinize(const spot::twa_graph_ptr& aut)
+    /// cannot represent its acceptance condition with Spot's colours; gives up
+    /// after 'max_states' states of Spot's construction (0 = no limit)
+    static spot::twa_graph_ptr spot_determinize(const spot::twa_graph_ptr& aut,
+                                                unsigned max_states)
     { // {{{
-        spot::postprocessor p;
+        spot::option_map om;
+        if (0 != max_states) { om.set("det-max-states", static_cast<int>(max_states)); }
+        spot::postprocessor p(&om);
         p.set_pref(spot::postprocessor::Deterministic);
         p.set_type(spot::postprocessor::Generic);
         p.set_level(spot::postprocessor::Low);
@@ -673,11 +722,98 @@ namespace kofola
         return res;
     } // spot_determinize() }}}
 
+    /// Spot's determinization of 'aut' as a member of the 'det_fallback'
+    /// portfolio: the postprocessor (Deterministic, High, the requested output
+    /// type, at most 'det_fallback_max' states, and at most 'budget' states
+    /// if 'budget' is not 0) followed by our postprocessing.
+    /// Returns nullptr if no deterministic automaton of the requested type
+    /// was obtained.
+    static spot::twa_graph_ptr spot_determinize_portfolio(const spot::twa_graph_ptr& aut,
+                                                          unsigned budget)
+    { // {{{
+        int max_states = 20000;
+        auto it = kofola::OPTIONS.params.find("det_fallback_max");
+        if (it != kofola::OPTIONS.params.end()) {
+            try { max_states = std::stoi(it->second); }
+            catch (const std::exception&) {
+                throw std::runtime_error("invalid value of det_fallback_max: " + it->second);
+            }
+        }
+
+        if (0 != budget && (max_states <= 0 || budget < static_cast<unsigned>(max_states))) {
+            max_states = static_cast<int>(budget);
+        }
+
+        spot::option_map om;
+        om.set("det-max-states", max_states);
+        spot::postprocessor p(&om);
+        p.set_pref(spot::postprocessor::Deterministic);
+        p.set_level(spot::postprocessor::High);
+        if ("buchi" == kofola::OPTIONS.output_type) {
+            p.set_type(spot::postprocessor::Buchi);
+        } else if ("tgba" == kofola::OPTIONS.output_type) {
+            p.set_type(spot::postprocessor::GeneralizedBuchi);
+        } else {
+            p.set_type(spot::postprocessor::Generic);
+        }
+
+        spot::twa_graph_ptr res = nullptr;
+        try {
+            res = p.run(spot::make_twa_graph(aut, spot::twa::prop_set::all()));
+        }
+        catch (const std::runtime_error&) { return nullptr; }
+        if (!res || !spot::is_deterministic(res)) { return nullptr; }
+
+        try { return postprocess_det(res, aut); }   // also checks the type
+        catch (const std::runtime_error&) { return nullptr; }
+    } // spot_determinize_portfolio() }}}
+
+    static spot::twa_graph_ptr determinize_tela_modular(const spot::twa_graph_ptr& aut,
+                                                        unsigned max_states);
+
+    /// 'det_fallback' parameter: 'no' (default) runs the modular construction
+    /// only; 'nac' runs, for inputs with a nondeterministic accepting SCC
+    /// (which the modular construction has to limit-determinize first), also
+    /// Spot's determinization and keeps the smaller deterministic result (by
+    /// states, then colours), and uses Spot's result if the modular one fails;
+    /// 'all' does the same for every nondeterministic input.
     spot::twa_graph_ptr determinize_tela(const spot::twa_graph_ptr& aut) {
+        return determinize_tela(aut, 0);
+    }
+
+    spot::twa_graph_ptr determinize_tela(const spot::twa_graph_ptr& aut,
+                                         unsigned max_states) {
         if (spot::is_deterministic(aut)) { // nothing to determinize
             return postprocess_det(aut, aut);
         }
 
+        auto it = kofola::OPTIONS.params.find("det_fallback");
+        const std::string mode = (it == kofola::OPTIONS.params.end())? "no" : it->second;
+        if ("no" != mode && "nac" != mode && "all" != mode) {
+            throw std::runtime_error("invalid value of det_fallback: " + mode +
+                " (expected no, nac or all)");
+        }
+        const bool use_spot = !kofola::skip_reduction(kofola::OPTIONS.params) &&
+            (("all" == mode) || ("nac" == mode && has_nondet_acc_scc(aut)));
+        if (!use_spot) { return determinize_tela_modular(aut, max_states); }
+
+        spot::twa_graph_ptr mod = nullptr;
+        std::string err;
+        try { mod = determinize_tela_modular(aut, max_states); }
+        catch (const std::runtime_error& e) { err = e.what(); }
+
+        spot::twa_graph_ptr sp = spot_determinize_portfolio(aut, max_states);
+        if (!mod && !sp) { throw std::runtime_error(err); }
+        if (!sp) { return mod; }
+        if (!mod) { return sp; }
+        return (std::make_pair(sp->num_states(), sp->num_sets()) <
+                std::make_pair(mod->num_states(), mod->num_sets()))? sp : mod;
+    }
+
+    /// the modular determinization (with the postprocessing); gives up with
+    /// det_budget_exceeded after 'max_states' states (0 = no limit)
+    static spot::twa_graph_ptr determinize_tela_modular(const spot::twa_graph_ptr& aut,
+                                                        unsigned max_states) {
         // There is no partial determinization algorithm for a nondeterministic
         // accepting SCC, so a non-elevator automaton is first limit-determinized
         // into an elevator one.  complement_tela() preprocesses the same way,
@@ -693,6 +829,9 @@ namespace kofola
             spot::twa_graph_ptr copy =
                 spot::make_twa_graph(aut, spot::twa::prop_set::all());
             kofola::Elevatorization elev(copy);
+            // the limit-determinization may blow up as well (throws
+            // det_budget_exceeded)
+            elev.set_max_states(max_states);
             input = elev.elevatorize();
 
             // limit-determinization may already have made it deterministic
@@ -733,6 +872,7 @@ namespace kofola
         spot::twa_graph_ptr res;
         try {
             tela_determinize det(input, scc, std::move(partitions));
+            det.set_max_states(max_states);
             res = det.run_new();
         }
         catch (const std::runtime_error& e) {
@@ -740,10 +880,14 @@ namespace kofola
             // The acceptance condition of the modular construction does not
             // fit into Spot's colours (see #41); Spot's own determinization
             // produces a parity condition, which needs far fewer of them.
-            const std::string msg = e.what();
-            std::cerr << "kofola: " << msg.substr(0, msg.find('\n'))
-                      << " (falling back to Spot's determinization)\n";
-            res = spot_determinize(aut);
+            // A bounded determinization (an optional attempt, e.g.
+            // compl_via_det) keeps its budget and fails quietly.
+            if (0 == max_states) {
+                const std::string msg = e.what();
+                std::cerr << "kofola: " << msg.substr(0, msg.find('\n'))
+                          << " (falling back to Spot's determinization)\n";
+            }
+            res = spot_determinize(aut, max_states);
         }
 
         return postprocess_det(res, aut);

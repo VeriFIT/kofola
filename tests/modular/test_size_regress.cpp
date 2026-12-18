@@ -2,9 +2,13 @@
 
 #include <catch2/catch_test_macros.hpp>
 #include <functional>
+#include <iostream>
+#include <sstream>
 #include <string>
 
 #include "complement/complement_tela.hpp"
+#include "complement/elevatorization.hpp"
+#include "determinization/determinize_tela.hpp"
 #include "../utils/test_utils.hpp"
 
 namespace {
@@ -16,6 +20,7 @@ spot::twa_graph_ptr complement_raw(const spot::twa_graph_ptr& aut,
         kofola::options saved = kofola::OPTIONS;
         ~options_guard() { kofola::OPTIONS = saved; }
     } guard;
+    kofola::OPTIONS.params.clear();   // do not inherit parameters of earlier tests
     kofola::OPTIONS.operation = "complement";
     kofola::OPTIONS.output_type = "tela";
     kofola::OPTIONS.params["merge_iwa"] = "yes";
@@ -89,4 +94,167 @@ TEST_CASE("subs_tup puts every state into at most one component", "[size][regres
         }
     }
     CHECK(tuples > 0);
+}
+
+namespace {
+// complements 'aut' with the default reduction and the given parameters
+spot::twa_graph_ptr complement_with(const spot::twa_graph_ptr& aut,
+                                    const kofola::string_to_string_dict& extra = {},
+                                    const std::string& output_type = "tela") {
+    struct options_guard {
+        kofola::options saved = kofola::OPTIONS;
+        ~options_guard() { kofola::OPTIONS = saved; }
+    } guard;
+    kofola::OPTIONS.params.clear();   // do not inherit parameters of earlier tests
+    kofola::OPTIONS.operation = "complement";
+    kofola::OPTIONS.output_type = output_type;
+    kofola::OPTIONS.params["merge_iwa"] = "yes";
+    kofola::OPTIONS.params["merge_det"] = "yes";
+    kofola::OPTIONS.params["sim-ms-prune"] = "yes";
+    for (const auto& [k, v] : extra) { kofola::OPTIONS.params[k] = v; }
+    auto res = kofola::complement_tela(aut);
+    CHECK(test_utils::test_complement_equivalence(aut, false));
+    return res;
+}
+}
+
+TEST_CASE("the complement postprocessing keeps the smallest candidate", "[size]") {
+    auto aut = test_utils::load_automaton_from_file(dir + "post_portfolio.hoa");
+    REQUIRE(aut != nullptr);
+    auto legacy = complement_with(aut, {{"post", "gba"}});
+    auto portfolio = complement_with(aut);
+    CHECK(legacy->num_states() == 7);
+    CHECK(portfolio->num_states() == 4);
+
+    // --tba/--tgba still produce the requested type
+    CHECK(complement_with(aut, {}, "buchi")->acc().is_buchi());
+    CHECK(complement_with(aut, {}, "tgba")->acc().is_generalized_buchi());
+}
+
+TEST_CASE("the postprocessing portfolio also runs on large automata reduced below the threshold", "[size]") {
+    // state-of-buchi binary-encoding r-1.60-f-0.10--80: the raw complement
+    // has more than 2000 states, the cheap pass brings it to 1474 states
+    auto aut = test_utils::load_automaton_from_file(dir + "post_cliff.hoa");
+    REQUIRE(aut != nullptr);
+    CHECK(complement_with(aut)->num_states() == 789);
+}
+
+TEST_CASE("MH refills an empty breakpoint eagerly and splits very weak SCCs", "[size]") {
+    // seminator2 random_nd_red/138: very weak, three accepting SCCs that are
+    // single states with a self-loop
+    auto aut = test_utils::load_automaton_from_file(dir + "mh_weak.hoa");
+    REQUIRE(aut != nullptr);
+    CHECK(complement_with(aut)->num_states() == 2);
+    CHECK(complement_with(aut, {{"mh_eager", "no"}})->num_states() == 4);
+    CHECK(complement_with(aut, {{"mh_vw_split", "no"}})->num_states() == 5);
+}
+
+#include <spot/twaalgos/isdet.hh>
+#include "determinization/determinize_tela.hpp"
+
+namespace {
+spot::twa_graph_ptr determinize_with(const spot::twa_graph_ptr& aut,
+                                     const kofola::string_to_string_dict& extra = {}) {
+    struct options_guard {
+        kofola::options saved = kofola::OPTIONS;
+        ~options_guard() { kofola::OPTIONS = saved; }
+    } guard;
+    kofola::OPTIONS.operation = "determinize";
+    kofola::OPTIONS.output_type = "tela";
+    kofola::OPTIONS.params["merge_iwa"] = "yes";
+    kofola::OPTIONS.params["merge_det"] = "no";
+    kofola::OPTIONS.params["sim-ms-prune"] = "yes";
+    for (const auto& [k, v] : extra) { kofola::OPTIONS.params[k] = v; }
+    auto res = kofola::determinize_tela(aut);
+    CHECK(spot::is_deterministic(res));
+    CHECK(test_utils::test_determinize_equivalence(aut) ==
+          test_utils::determinize_check::passed);
+    return res;
+}
+}
+
+TEST_CASE("the determinization postprocessing keeps the smallest candidate", "[size][determinize]") {
+    auto aut = test_utils::load_automaton_from_file(dir + "det_portfolio.hoa");
+    REQUIRE(aut != nullptr);
+    auto low_only = determinize_with(aut, {{"det_portfolio", "no"}});
+    auto portfolio = determinize_with(aut);
+    CHECK(low_only->num_states() == 10);
+    CHECK(portfolio->num_states() == 6);
+}
+
+TEST_CASE("Safra prunes tree labels simulated by an older label", "[size]") {
+    // seminator2 literature_nd_red/19: the NAC is complemented by Safra
+    auto aut = test_utils::load_automaton_from_file(dir + "safra_sim.hoa");
+    REQUIRE(aut != nullptr);
+    auto plain = complement_with(aut, {{"safra-sim", "no"}});
+    auto pruned = complement_with(aut);
+    CHECK(plain->num_states() == 9);
+    CHECK(pruned->num_states() == 8);
+}
+
+TEST_CASE("det_fallback keeps Spot's determinization when it is smaller", "[size][determinize]") {
+    // tela/rand-17 has a nondeterministic accepting SCC
+    auto aut = test_utils::load_automaton_from_file(dir + "post_portfolio.hoa");
+    REQUIRE(aut != nullptr);
+    CHECK(determinize_with(aut)->num_states() == 5);
+    CHECK(determinize_with(aut, {{"det_fallback", "nac"}})->num_states() == 3);
+    CHECK(determinize_with(aut, {{"det_fallback", "all"}})->num_states() == 3);
+    CHECK_THROWS(determinize_with(aut, {{"det_fallback", "maybe"}}));
+}
+
+TEST_CASE("compl_via_det keeps the dual of the determinization when it is smaller", "[size]") {
+    // seminator2 random_nd_red/154
+    auto aut = test_utils::load_automaton_from_file(dir + "compl_via_det.hoa");
+    REQUIRE(aut != nullptr);
+    CHECK(complement_with(aut)->num_states() == 5);
+    CHECK(complement_with(aut, {{"compl_via_det", "yes"}})->num_states() == 3);
+    // not used for --tba
+    CHECK(complement_with(aut, {{"compl_via_det", "yes"}}, "buchi")->acc().is_buchi());
+    CHECK_THROWS(complement_with(aut, {{"compl_via_det", "yes"}, {"compl_via_det_cap", "x"}}));
+}
+
+TEST_CASE("compl_via_det stays within its budget", "[size][regression]") {
+    // 23 states, 11 DACs: the modular determinization stays within the budget
+    // but needs 33 colours, more than Spot supports, so it falls back to Spot's
+    // determinization; in compl_via_det mode that fallback is bounded by the
+    // budget too, and quiet
+    auto aut = test_utils::load_automaton_from_file(dir + "compl_via_det_colours.hoa");
+    REQUIRE(aut != nullptr);
+    // the sizes below are those of the command line: start from no
+    // parameters (other tests leave some behind)
+    struct options_guard {
+        kofola::options saved = kofola::OPTIONS;
+        ~options_guard() { kofola::OPTIONS = saved; }
+    } options_guard;
+    kofola::OPTIONS.params.clear();
+
+    std::ostringstream err;
+    std::streambuf* old_cerr = std::cerr.rdbuf(err.rdbuf());
+    struct cerr_guard {
+        std::streambuf* buf;
+        ~cerr_guard() { std::cerr.rdbuf(buf); }
+    } guard{old_cerr};
+
+    CHECK(complement_with(aut)->num_states() == 5);
+    CHECK(complement_with(aut, {{"compl_via_det", "yes"}})->num_states() == 2);
+    // Spot's determinization exceeds a tiny budget: the normal complement
+    CHECK(complement_with(aut, {{"compl_via_det", "yes"}, {"compl_via_det_cap", "2"}})->num_states() == 5);
+    // cap=0 skips the attempt (it used to mean "no limit")
+    CHECK(complement_with(aut, {{"compl_via_det", "yes"}, {"compl_via_det_cap", "0"}})->num_states() == 5);
+    CHECK(err.str().empty());
+}
+
+TEST_CASE("a bounded elevatorization gives up after its budget", "[size][regression]") {
+    // tela/rand-17 has a nondeterministic accepting SCC, which is
+    // limit-determinized
+    auto aut = test_utils::load_automaton_from_file(dir + "post_portfolio.hoa");
+    REQUIRE(aut != nullptr);
+    auto unbounded = spot::make_twa_graph(aut, spot::twa::prop_set::all());
+    kofola::Elevatorization elev(unbounded);
+    REQUIRE(elev.elevatorize()->num_states() > aut->num_states());
+
+    auto bounded = spot::make_twa_graph(aut, spot::twa::prop_set::all());
+    kofola::Elevatorization elev_bounded(bounded);
+    elev_bounded.set_max_states(aut->num_states());
+    CHECK_THROWS_AS(elev_bounded.elevatorize(), kofola::det_budget_exceeded);
 }

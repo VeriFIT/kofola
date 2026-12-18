@@ -563,7 +563,10 @@ const std::set<std::string> KNOWN_PARAMS = {
 	"low_red_interm", "merge_det", "merge_iwa", "nac-alg", "ncsb-delay",
 	"postponed", "preproc_incl_A", "preproc_incl_B", "raw", "saturate",
 	"sd_ind_or_opt", "sd_ind_sh_break", "sh-break", "show-macrostate-labels",
-	"sim-ms-prune", "tela", "tela_det_alg",
+	"sim-ms-prune", "tela", "tela_det_alg", "post", "post_level", "post_parity", "det_portfolio",
+	"mh_eager", "mh_vw_split", "safra-sim", "det_fallback", "det_fallback_max",
+	"compl_via_det", "compl_via_det_max_states", "compl_via_det_max_aps",
+	"compl_via_det_factor", "compl_via_det_cap", "compl_via_det_level",
 };
 
 /// parse string with parameters of the form "key=value;flag;..."; a bare
