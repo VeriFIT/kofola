@@ -36,6 +36,13 @@ private:// DATA MEMBERS
   void simulation_reduce(std::vector<std::pair<unsigned, int>>& labels,
                          const std::vector<int>& braces) const;
 
+public: // DATA MEMBERS
+
+  /// set when the simulation-based pruning removed a label (reset by the
+  /// caller; used to decide whether a complement without the pruning is
+  /// worth trying)
+  static inline bool pruned_any = false;
+
 public: // METHODS
 
   /// constructor

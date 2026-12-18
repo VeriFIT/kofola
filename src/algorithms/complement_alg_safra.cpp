@@ -372,6 +372,7 @@ void complement_safra::simulation_reduce(
   }
 
   if (!any) { return; }
+  pruned_any = true;
   std::vector<std::pair<unsigned, int>> res;
   res.reserve(labels.size());
   for (size_t a = 0; a < labels.size(); ++a) {
