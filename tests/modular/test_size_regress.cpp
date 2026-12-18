@@ -206,3 +206,19 @@ TEST_CASE("compl_via_det keeps the dual of the determinization when it is smalle
     CHECK(complement_with(aut, {{"compl_via_det", "yes"}}, "buchi")->acc().is_buchi());
     CHECK_THROWS(complement_with(aut, {{"compl_via_det", "yes"}, {"compl_via_det_cap", "x"}}));
 }
+
+TEST_CASE("generalized co-Büchi NACs get a round-robin Miyano-Hayashi partition", "[size]") {
+    // a nondeterministic SCC with the condition Fin(0) | Fin(1): it used to be
+    // semi-determinized like any other non-Büchi NAC
+    auto aut = test_utils::load_automaton_from_file(dir + "gcb_partition.hoa");
+    REQUIRE(aut != nullptr);
+    CHECK(complement_with(aut, {{"tela", "yes"}, {"gcb", "no"}})->num_states() == 17);
+    CHECK(complement_with(aut, {{"tela", "yes"}})->num_states() == 10);
+    CHECK(complement_with(aut, {{"tela", "yes"}, {"gcb_mode", "gen"}})->num_states() == 8);
+
+    // the elevatorized complement is tried as well when the result is small
+    auto small = test_utils::load_automaton_from_file(dir + "gcb_portfolio.hoa");
+    REQUIRE(small != nullptr);
+    CHECK(complement_with(small, {{"tela", "yes"}, {"gcb_portfolio_max", "0"}})->num_states() == 12);
+    CHECK(complement_with(small, {{"tela", "yes"}})->num_states() == 5);
+}

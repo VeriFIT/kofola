@@ -25,6 +25,7 @@
 
 #include "../algorithms/abstract_complement_alg.hpp"
 #include "../algorithms/complement_alg_mh.hpp"
+#include "../algorithms/complement_alg_gcb.hpp"
 #include "../algorithms/complement_alg_ncsb.hpp"
 #include "../algorithms/complement_alg_ncsb_delay.hpp"
 #include "../algorithms/complement_alg_safra.hpp"
@@ -417,6 +418,10 @@ namespace helpers
 
         /// creates algorithm for nondeterministic partition
         abs_cmpl_alg_p create_nondeterministic_algorithm(size_t partition_index);
+
+        /// creates the round-robin Miyano-Hayashi algorithm for a generalized
+        /// co-Büchi partition
+        abs_cmpl_alg_p create_generalized_co_buchi_algorithm(size_t partition_index);
 
         /// Determines the maximum number of runs in a given partition, which can be used to set bounds for certain algorithms (e.g., the initial almost deterministic algorithm).
         static unsigned max_runs_in_partition(const kofola::cmpl_info& info, unsigned part_index);

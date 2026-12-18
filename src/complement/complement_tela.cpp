@@ -24,6 +24,7 @@
 #include <spot/twaalgos/cleanacc.hh>
 #include <spot/twaalgos/sccfilter.hh>
 #include "complement_tela.hpp"
+#include "../algorithms/complement_alg_gcb.hpp"
 #include "../util/util.hpp"
 #include "decomposer.hpp"
 #include "elevatorization.hpp"
@@ -102,8 +103,26 @@ bool smaller_aut(const spot::twa_graph_ptr& lhs, const spot::twa_graph_ptr& rhs)
 	return lhs->num_sets() < rhs->num_sets();
 }
 
-/// the complementation procedure itself (without the portfolio)
-spot::twa_graph_ptr complement_tela_main(const spot::twa_graph_ptr& aut);
+/// the complementation procedure itself (without the portfolio); sets
+/// '*used_gcb' (if given) to whether a generalized co-Büchi partition was used
+spot::twa_graph_ptr complement_tela_main(const spot::twa_graph_ptr& aut,
+                                         bool* used_gcb = nullptr);
+
+/// does complement_sync() create a generalized co-Büchi partition for 'aut'?
+bool has_gcb_partition(const spot::twa_graph_ptr& aut)
+{ // {{{
+	if (kofola::has_value("gcb", "no", kofola::OPTIONS.params)) { return false; }
+	spot::scc_info si(aut, spot::scc_info_options::ALL);
+	si.determine_unknown_acceptance();
+	const std::string scc_types = helpers::get_scc_types(si);
+	for (unsigned i = 0; i < si.scc_count(); ++i) {
+		if (helpers::is_accepting_nondetscc(scc_types, i) &&
+			!kofola::complement_gcb::get_fin_colours(si, i).empty()) {
+			return true;
+		}
+	}
+	return false;
+} // has_gcb_partition() }}}
 
 } // anonymous namespace }}}
 
@@ -429,12 +448,35 @@ spot::twa_graph_ptr kofola::complement_tela(const spot::twa_graph_ptr& aut)
 		aut->num_states() <= get_uint_param("compl_via_det_max_states", 30) &&
 		aut->ap().size() <= get_uint_param("compl_via_det_max_aps", 6);
 
+	// Portfolio for generalized co-Büchi partitions: they are much smaller
+	// than the elevatorization on large components, but often larger on small
+	// ones.  If the result is small (at most gcb_portfolio_max states), the
+	// complement with the gcB components elevatorized is cheap and also
+	// tried; the smaller one is kept.
+	const unsigned gcb_max = get_uint_param("gcb_portfolio_max", 200);
+	const bool gcb_portfolio = (gcb_max > 0) &&
+		kofola::has_value("tela", "yes", kofola::OPTIONS.params) &&
+		!kofola::has_value("gcb", "no", kofola::OPTIONS.params) &&
+		!kofola::skip_reduction(kofola::OPTIONS.params);
+
 	spot::twa_graph_ptr copy = nullptr;
-	if (via_det) { // the complementation below may modify its input
+	if (via_det || gcb_portfolio) { // the complementation below may modify its input
 		copy = spot::make_twa_graph(aut, spot::twa::prop_set::all());
 	}
 
-	spot::twa_graph_ptr res = complement_tela_main(aut);
+	bool used_gcb = false;
+	spot::twa_graph_ptr res = complement_tela_main(aut, &used_gcb);
+
+	if (gcb_portfolio && used_gcb && res->num_states() <= gcb_max) {
+		struct options_guard {
+			kofola::options saved = kofola::OPTIONS;
+			~options_guard() { kofola::OPTIONS = saved; }
+		} guard;
+		kofola::OPTIONS.params["gcb"] = "no";
+		spot::twa_graph_ptr alt = complement_tela_main(
+			spot::make_twa_graph(copy, spot::twa::prop_set::all()));
+		if (smaller_aut(alt, res)) { res = alt; }
+	}
 
 	if (via_det) {
 		// budget on the raw determinization, relative to what we already have
@@ -452,7 +494,7 @@ spot::twa_graph_ptr kofola::complement_tela(const spot::twa_graph_ptr& aut)
 
 namespace
 {
-spot::twa_graph_ptr complement_tela_main(const spot::twa_graph_ptr& aut)
+spot::twa_graph_ptr complement_tela_main(const spot::twa_graph_ptr& aut, bool* used_gcb)
 {
 	using namespace kofola;
 	spot::twa_graph_ptr aut_reduced;
@@ -588,6 +630,7 @@ spot::twa_graph_ptr complement_tela_main(const spot::twa_graph_ptr& aut)
 	if (kofola::has_value("tela", "yes", kofola::OPTIONS.params)) {
 		kofola::Elevatorization elev(aut_to_compl);
 		aut_to_compl = p.run(elev.elevatorize(true));
+		if (used_gcb) { *used_gcb = has_gcb_partition(aut_to_compl); }
 	}
 
 	auto res = kofola::complement_sync(aut_to_compl);
