@@ -127,6 +127,11 @@ The complementation and the inclusion checking might be adjusted by the followin
 | `gcb` | `yes`,`no` | `--complement` with `tela=yes`: a nondeterministic accepting SCC whose condition is generalized co-Büchi gets its own partition, complemented by Miyano-Hayashi with a round robin over the colours (at most `k * 3^n` states), instead of being semi-determinized (default `yes`) |
 | `gcb_mode` | `rr`,`gen` | Procedure for those partitions: `rr` (default) has one breakpoint and a round robin over the colours; `gen` has one breakpoint per colour and emits one Büchi colour for each (generalized Büchi) |
 | `gcb_portfolio_max` | number | If the complement with a generalized co-Büchi partition has at most this many states, the complement with that SCC semi-determinized is also computed and the smaller one is kept (default `200`; `0` turns it off) |
+| `nac_tba` | `yes`,`no`,`both` | `--complement` with `tela=yes`, for inputs with a nondeterministic accepting SCC whose condition is not Büchi (which would be semi-determinized): `yes` (default) complements the input degeneralized to a TBA instead (as with `tela=no`), `both` computes both complements and keeps the smaller one, `no` always semi-determinizes |
+| `nac_sat` | `yes`,`no` | `--complement`: in nondeterministic accepting SCCs with a Büchi condition, make every edge that lies on no cycle of non-accepting edges accepting (default `yes`) |
+| `nac_sat_max` | number | Saturate only SCCs with at most this many states on cycles of non-accepting edges (default `8`) |
+| `nac_sat_portfolio_max` | number | If saturation changed the input and the complement has at most this many states, the complement without saturation is also computed and the smaller one is kept (default `20000`; `0` turns it off) |
+| `safra_sim_portfolio_max` | number | If the simulation-based pruning of Safra trees (`safra-sim`) removed a state and the complement has at most this many states, the complement without the pruning is also computed and the smaller one is kept (default `20000`; `0` turns it off) |
 
 ## Testing
 

@@ -1078,7 +1078,7 @@ namespace helpers {
     helpers::tnba_complement::abs_cmpl_alg_p 
     helpers::tnba_complement::create_deterministic_algorithm(size_t partition_index) { // {{{
         // take the acceptance condition simplified according to the partition
-        bool is_buchi = this->info_->part_to_acc_map_.at(partition_index).is_buchi();
+        bool is_buchi = this->info_->is_buchi_partition(partition_index);
         
         if (is_buchi) {
             if (kofola::has_value("ncsb-delay", "yes", kofola::OPTIONS.params)) {
@@ -1109,7 +1109,7 @@ namespace helpers {
     helpers::tnba_complement::abs_cmpl_alg_p 
     helpers::tnba_complement::create_strongly_deterministic_algorithm(size_t partition_index) { // {{{
         // take the acceptance condition simplified according to the partition
-        bool is_buchi = this->info_->part_to_acc_map_.at(partition_index).is_buchi();
+        bool is_buchi = this->info_->is_buchi_partition(partition_index);
 
         if (is_buchi) {
             return std::make_unique<kofola::complement_ncsb>(*(this->info_.get()), partition_index);
@@ -1136,7 +1136,7 @@ namespace helpers {
      */
     helpers::tnba_complement::abs_cmpl_alg_p 
     helpers::tnba_complement::create_nondeterministic_algorithm(size_t partition_index) { // {{{
-        bool is_buchi = this->info_->part_to_acc_map_.at(partition_index).is_buchi();
+        bool is_buchi = this->info_->is_buchi_partition(partition_index);
 
         if(!is_buchi) {
             throw std::runtime_error("Algorithm for general components is not implemented");

@@ -67,6 +67,9 @@ namespace kofola
 
         spot::twa_graph_ptr elevatorize(bool only_non_buchi=false);
 
+        /// does elevatorize(only_non_buchi) semi-determinize some component?
+        bool needs_elevatorization(bool only_non_buchi=false) const;
+
         void limit_deter(size_t part_index, size_t scc_idx);
 
         void create_deter_part(size_t scc_idx, kofola::AccClause disjunct);

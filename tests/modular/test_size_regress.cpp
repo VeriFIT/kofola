@@ -180,10 +180,19 @@ TEST_CASE("Safra prunes tree labels simulated by an older label", "[size]") {
     // seminator2 literature_nd_red/19: the NAC is complemented by Safra
     auto aut = test_utils::load_automaton_from_file(dir + "safra_sim.hoa");
     REQUIRE(aut != nullptr);
-    auto plain = complement_with(aut, {{"safra-sim", "no"}});
-    auto pruned = complement_with(aut);
+    auto plain = complement_with(aut, {{"safra-sim", "no"}, {"nac_sat", "no"}});
+    auto pruned = complement_with(aut, {{"nac_sat", "no"}});
     CHECK(plain->num_states() == 9);
     CHECK(pruned->num_states() == 8);
+}
+
+TEST_CASE("the complement without Safra's pruning is kept when it is smaller", "[size]") {
+    // state-of-buchi binary-encoding r-1.40-f-0.10--30: the pruning makes the
+    // raw complement smaller (709 -> 678), but the reduced one larger
+    auto aut = test_utils::load_automaton_from_file(dir + "safra_sim_portfolio.hoa");
+    REQUIRE(aut != nullptr);
+    CHECK(complement_with(aut, {{"safra_sim_portfolio_max", "0"}})->num_states() == 348);
+    CHECK(complement_with(aut)->num_states() == 88);
 }
 
 TEST_CASE("det_fallback keeps Spot's determinization when it is smaller", "[size][determinize]") {
@@ -212,7 +221,7 @@ TEST_CASE("generalized co-Büchi NACs get a round-robin Miyano-Hayashi partition
     // semi-determinized like any other non-Büchi NAC
     auto aut = test_utils::load_automaton_from_file(dir + "gcb_partition.hoa");
     REQUIRE(aut != nullptr);
-    CHECK(complement_with(aut, {{"tela", "yes"}, {"gcb", "no"}})->num_states() == 17);
+    CHECK(complement_with(aut, {{"tela", "yes"}, {"gcb", "no"}, {"nac_tba", "no"}})->num_states() == 17);
     CHECK(complement_with(aut, {{"tela", "yes"}})->num_states() == 10);
     CHECK(complement_with(aut, {{"tela", "yes"}, {"gcb_mode", "gen"}})->num_states() == 8);
 
@@ -221,4 +230,30 @@ TEST_CASE("generalized co-Büchi NACs get a round-robin Miyano-Hayashi partition
     REQUIRE(small != nullptr);
     CHECK(complement_with(small, {{"tela", "yes"}, {"gcb_portfolio_max", "0"}})->num_states() == 12);
     CHECK(complement_with(small, {{"tela", "yes"}})->num_states() == 5);
+}
+
+TEST_CASE("a NAC with a Büchi condition in a multi-colour automaton is not semi-determinized", "[size]") {
+    // acceptance Inf(0) | (Fin(1) & Inf(2)); the NAC carries only colour 0, so
+    // its condition is Inf(0), but acc_cond::is_buchi() on the restricted
+    // condition (3 sets) said no and the NAC was semi-determinized
+    auto aut = test_utils::load_automaton_from_file(dir + "buchi_partition.hoa");
+    REQUIRE(aut != nullptr);
+    CHECK(complement_with(aut, {{"tela", "yes"}, {"nac_tba", "no"}, {"nac_sat", "no"}})->num_states() == 23);
+}
+
+TEST_CASE("with tela=yes, inputs with a non-Büchi NAC are complemented as a TBA", "[size]") {
+    auto aut = test_utils::load_automaton_from_file(dir + "nac_tba.hoa");
+    REQUIRE(aut != nullptr);
+    CHECK(complement_with(aut, {{"tela", "yes"}, {"nac_tba", "no"}})->num_states() == 20);
+    CHECK(complement_with(aut, {{"tela", "yes"}})->num_states() == 9);
+    CHECK(complement_with(aut, {{"tela", "yes"}, {"nac_tba", "both"}})->num_states() == 9);
+    CHECK_THROWS(complement_with(aut, {{"tela", "yes"}, {"nac_tba", "maybe"}}));
+}
+
+TEST_CASE("acceptance saturation inside Büchi NACs", "[size]") {
+    auto aut = test_utils::load_automaton_from_file(dir + "nac_sat.hoa");
+    REQUIRE(aut != nullptr);
+    CHECK(complement_with(aut, {{"nac_sat", "no"}})->num_states() == 6);
+    CHECK(complement_with(aut, {})->num_states() == 4);
+    CHECK(complement_with(aut, {{"nac_sat_max", "0"}})->num_states() == 6);
 }
