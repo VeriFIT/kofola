@@ -384,26 +384,32 @@ spot::twa_graph_ptr kofola::apply_postprocessing(const spot::twa_graph_ptr& aut,
 		                     pp::Low);
 	}
 
-	// large automata: a single cheap pass
+	// large automata: a cheap pass first; if it brings the automaton below
+	// the threshold, the portfolio below is run on its result (otherwise an
+	// input just above the threshold may end up much larger than one just
+	// below it)
+	spot::twa_graph_ptr input = aut;
+	spot::twa_graph_ptr best = nullptr;
 	if (aut->num_states() >= 2000) {
-		return run_post_copy(aut, pp::Generic, pp::Low);
+		best = run_post_copy(aut, pp::Generic, pp::Low);
+		if (best->num_states() >= 2000) { return best; }
+		input = best;
 	}
 
 	// the default (Emerson-Lei) output: a portfolio of Spot's postprocessings,
 	// keeping the smallest result by (states, acceptance sets), GBA on ties
 	std::vector<pp::optimization_level> levels = {pp::Low};
-	if (kofola::has_value("post_level", "high", kofola::OPTIONS.params) && aut->num_states() < 500) {
+	if (kofola::has_value("post_level", "high", kofola::OPTIONS.params) && input->num_states() < 500) {
 		levels.push_back(pp::High);
 	}
-	spot::twa_graph_ptr best = nullptr;
 	for (auto level : levels) {
-		auto gba = run_post_copy(aut, pp::GeneralizedBuchi, level);
+		auto gba = run_post_copy(input, pp::GeneralizedBuchi, level);
 		best = best ? smaller(best, gba) : gba;
-		best = smaller(best, run_post_copy(aut, pp::Generic, level));
-		if (aut->acc().uses_fin_acceptance() && aut->num_states() <= 4096 &&
+		best = smaller(best, run_post_copy(input, pp::Generic, level));
+		if (input->acc().uses_fin_acceptance() && input->num_states() <= 4096 &&
 			!kofola::has_value("post_parity", "no", kofola::OPTIONS.params)) {
 			try {
-				best = smaller(best, run_post_copy(aut, pp::Parity, level));
+				best = smaller(best, run_post_copy(input, pp::Parity, level));
 			} catch (const std::runtime_error&) { /* skip the candidate */ }
 		}
 	}

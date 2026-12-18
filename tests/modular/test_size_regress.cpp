@@ -125,6 +125,14 @@ TEST_CASE("the complement postprocessing keeps the smallest candidate", "[size]"
     CHECK(complement_with(aut, {}, "tgba")->acc().is_generalized_buchi());
 }
 
+TEST_CASE("the postprocessing portfolio also runs on large automata reduced below the threshold", "[size]") {
+    // state-of-buchi binary-encoding r-1.60-f-0.10--80: the raw complement
+    // has more than 2000 states, the cheap pass brings it to 1474 states
+    auto aut = test_utils::load_automaton_from_file(dir + "post_cliff.hoa");
+    REQUIRE(aut != nullptr);
+    CHECK(complement_with(aut)->num_states() == 789);
+}
+
 TEST_CASE("MH refills an empty breakpoint eagerly and splits very weak SCCs", "[size]") {
     // seminator2 random_nd_red/138: very weak, three accepting SCCs that are
     // single states with a self-loop
