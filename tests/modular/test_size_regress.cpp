@@ -240,6 +240,11 @@ TEST_CASE("generalized Büchi NACs get a partition with SimCo's construction", "
     CHECK(complement_with(aut, {{"tela", "yes"}, {"gba", "no"}})->num_states() == 76);
     CHECK(complement_with(aut, {{"tela", "yes"}, {"gba_portfolio_max", "0"}})->num_states() == 37);
     CHECK(complement_with(aut, {{"tela", "yes"}})->num_states() == 37);
+    // also without tela=yes: the generalized Büchi condition is kept instead
+    // of degeneralizing the automaton
+    CHECK(complement_with(aut, {{"gba", "no"}})->num_states() == 76);
+    CHECK(complement_with(aut)->num_states() == 37);
+    CHECK(complement_with(aut, {{"gba_tela_no", "no"}})->num_states() == 76);
     // the options of the construction (the results are checked for equivalence)
     complement_with(aut, {{"tela", "yes"}, {"gba_portfolio_max", "0"}, {"gba_jump", "no"}});
     complement_with(aut, {{"tela", "yes"}, {"gba_portfolio_max", "0"}, {"gba_merge", "no"}});

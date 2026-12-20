@@ -228,7 +228,9 @@ bool has_gcb_partition(const spot::twa_graph_ptr& aut)
 /// generalized Büchi partition
 bool has_gba_partition(const spot::twa_graph_ptr& aut)
 { // {{{
-	if (kofola::has_value("gba", "no", kofola::OPTIONS.params)) { return false; }
+	// the same condition as for the partition type in create_partitions()
+	if (kofola::OPTIONS.operation != "complement" ||
+		kofola::has_value("gba", "no", kofola::OPTIONS.params)) { return false; }
 	spot::scc_info si(aut, spot::scc_info_options::ALL);
 	si.determine_unknown_acceptance();
 	const std::string scc_types = helpers::get_scc_types(si);
@@ -584,7 +586,6 @@ spot::twa_graph_ptr kofola::complement_tela(const spot::twa_graph_ptr& aut)
 	// smaller one is kept.
 	const unsigned gba_max = get_uint_param("gba_portfolio_max", 1000);
 	const bool gba_portfolio = (gba_max > 0) &&
-		kofola::has_value("tela", "yes", kofola::OPTIONS.params) &&
 		!kofola::has_value("gba", "no", kofola::OPTIONS.params) &&
 		!kofola::skip_reduction(kofola::OPTIONS.params);
 
@@ -651,12 +652,13 @@ spot::twa_graph_ptr kofola::complement_tela(const spot::twa_graph_ptr& aut)
 
 	// before the re-runs below, which then apply to the route that is kept
 	if (gba_portfolio && run.used_gba && res->num_states() <= gba_max) {
+		const std::map<std::string, std::string> degen = {{"tela", "no"}, {"gba", "no"}};
 		tela_run run_tba;
-		spot::twa_graph_ptr alt = attempt(as_tba, &run_tba);
+		spot::twa_graph_ptr alt = attempt(degen, &run_tba);
 		if (smaller_aut(alt, res)) {
 			res = alt;
 			run = run_tba;
-			route = as_tba;
+			route = degen;
 		}
 	}
 
@@ -827,7 +829,27 @@ spot::twa_graph_ptr complement_tela_main(const spot::twa_graph_ptr& aut, tela_ru
 		p.set_level(spot::postprocessor::Low);
 	}
 	spot::twa_graph_ptr aut_to_compl;
-	aut_to_compl = p.run(aut_reduced);
+	aut_to_compl = nullptr;
+
+	// tela=no on a generalized Büchi input: keep the generalized Büchi
+	// condition (instead of degeneralizing the automaton) if a nondeterministic
+	// accepting SCC then gets a generalized Büchi partition (param gba=no, or
+	// gba_tela_no=no, turns it off)
+	if (!kofola::has_value("tela", "yes", kofola::OPTIONS.params) &&
+		!kofola::has_value("gba", "no", kofola::OPTIONS.params) &&
+		!kofola::has_value("gba_tela_no", "no", kofola::OPTIONS.params) &&
+		aut_reduced->acc().is_generalized_buchi() && aut_reduced->num_sets() >= 2) {
+		spot::postprocessor p_gba;
+		p_gba.set_type(spot::postprocessor::GeneralizedBuchi);
+		p_gba.set_level(is_reduction_suitable(aut_reduced) ? spot::postprocessor::High
+		                                                    : spot::postprocessor::Low);
+		spot::twa_graph_ptr cand = p_gba.run(spot::make_twa_graph(aut_reduced, spot::twa::prop_set::all()));
+		if (cand->acc().is_generalized_buchi() && has_gba_partition(cand)) {
+			aut_to_compl = cand;
+			if (run) { run->used_gba = true; }
+		}
+	}
+	if (!aut_to_compl) { aut_to_compl = p.run(aut_reduced); }
 
 	// When tela=yes, apply elevatorization as a preprocessing step.
 	// This matches the behaviour of main.cpp (which elevatorizes before calling
