@@ -347,8 +347,13 @@ spot::twa_graph_ptr run_post_copy(const spot::twa_graph_ptr& aut,
 	// ltl-tela benchmark it reduces 157 of 1378 --tba complements and no
 	// automaton takes more than a second; disabling it altogether (as the
 	// postponed path does) would lose those reductions.
+	// The Parity candidate gets the same limit at every level: the parity
+	// automata produced from complements of Rabin/Streett-like TELAs can make
+	// the pruning hang even at Low (random_ltl_elevators rabin-1-5/auto_0650:
+	// > 60 s instead of 0.04 s), while the Generic candidate needs the full
+	// pruning for its reductions (there 203 states instead of 250).
 	spot::option_map opts;
-	if (spot::postprocessor::High == level) {
+	if (spot::postprocessor::High == level || spot::postprocessor::Parity == type) {
 		opts.set("simul-trans-pruning", 64);
 	}
 	spot::postprocessor p(&opts);
