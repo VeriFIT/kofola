@@ -150,6 +150,7 @@ namespace kofola
     NONDETERMINISTIC,
     INITIAL_ALMOST_DETERMINISTIC,
     GENERALIZED_CO_BUCHI,
+    GENERALIZED_BUCHI,
   };
 
   /// output stream overloaded operator
