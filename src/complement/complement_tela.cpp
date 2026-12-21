@@ -584,7 +584,7 @@ spot::twa_graph_ptr kofola::complement_tela(const spot::twa_graph_ptr& aut)
 	// result is large, but often larger when it is small.  If the result has
 	// at most gba_portfolio_max states, the TBA route is also tried and the
 	// smaller one is kept.
-	const unsigned gba_max = get_uint_param("gba_portfolio_max", 1000);
+	const unsigned gba_max = get_uint_param("gba_portfolio_max", PORTFOLIO_MAX);
 	const bool gba_portfolio = (gba_max > 0) &&
 		!kofola::has_value("gba", "no", kofola::OPTIONS.params) &&
 		!kofola::skip_reduction(kofola::OPTIONS.params);
@@ -652,10 +652,19 @@ spot::twa_graph_ptr kofola::complement_tela(const spot::twa_graph_ptr& aut)
 
 	// before the re-runs below, which then apply to the route that is kept
 	if (gba_portfolio && run.used_gba && res->num_states() <= gba_max) {
+		// the degeneralized route may blow up: its construction gets a budget
+		// relative to what we already have (gba_portfolio_factor, at least 2000)
+		const unsigned factor = get_uint_param("gba_portfolio_factor", 10);
+		const unsigned budget = std::max(2000u, factor * res->num_states());
 		const std::map<std::string, std::string> degen = {{"tela", "no"}, {"gba", "no"}};
+		std::map<std::string, std::string> degen_budget = degen;
+		degen_budget["compl_max_states"] = std::to_string(budget);
 		tela_run run_tba;
-		spot::twa_graph_ptr alt = attempt(degen, &run_tba);
-		if (smaller_aut(alt, res)) {
+		spot::twa_graph_ptr alt = nullptr;
+		try {
+			alt = attempt(degen_budget, &run_tba);
+		} catch (const kofola::compl_budget_exceeded&) { }
+		if (alt && smaller_aut(alt, res)) {
 			res = alt;
 			run = run_tba;
 			route = degen;

@@ -463,6 +463,12 @@ namespace helpers {
         auto it = this->uberstate_to_num_map_.find(&us);
         if (this->uberstate_to_num_map_.end() == it) { // not found
             DEBUG_PRINT_LN("not found!");
+            // optional budget (used for alternative routes that may blow up)
+            auto lim = kofola::OPTIONS.params.find("compl_max_states");
+            if (lim != kofola::OPTIONS.params.end() &&
+                this->cnt_state_ >= std::stoul(lim->second)) {
+                throw kofola::compl_budget_exceeded();
+            }
             std::shared_ptr<uberstate> ptr(new uberstate(us));
             this->num_to_uberstate_map_.push_back(ptr);
             assert(this->num_to_uberstate_map_.size() == this->cnt_state_ + 1);  // invariant

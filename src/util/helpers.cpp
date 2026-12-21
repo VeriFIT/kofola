@@ -512,7 +512,7 @@ const std::set<std::string> KNOWN_PARAMS = {
 	"compl_via_det", "compl_via_det_max_states", "compl_via_det_max_aps",
 	"compl_via_det_factor", "compl_via_det_cap", "compl_via_det_level",
 	"gcb", "gcb_mode", "gcb_portfolio_max", "nac_tba", "nac_sat", "nac_sat_max", "nac_sat_portfolio_max", "safra_sim_portfolio_max",
-	"gba", "gba_jump", "gba_merge", "gba_portfolio_max", "gba_tela_no",
+	"gba", "gba_jump", "gba_merge", "gba_portfolio_max", "gba_portfolio_factor", "gba_tela_no", "compl_max_states",
 };
 
 /// parse string with parameters of the form "key=value;flag;..."; a bare
