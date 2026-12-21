@@ -6,6 +6,7 @@
 #include <spot/twaalgos/sccinfo.hh>
 
 #include <map>
+#include <stdexcept>
 #include <memory>
 #include <set>
 #include <tuple>
@@ -25,6 +26,18 @@ namespace kofola {
     ///
     /// This is currently a thin wrapper around `tela_determinize`.
     spot::twa_graph_ptr determinize_tela(const spot::twa_graph_ptr& aut);
+
+    /// Thrown by a bounded determinization (see below) once the construction
+    /// produces more states than allowed.
+    struct det_budget_exceeded : public std::runtime_error {
+        det_budget_exceeded() : std::runtime_error("determinization state budget exceeded") { }
+    };
+
+    /// Same as determinize_tela(), but gives up (throws det_budget_exceeded) as
+    /// soon as the raw construction has more than @p max_states states
+    /// (0 = no limit).
+    spot::twa_graph_ptr determinize_tela(const spot::twa_graph_ptr& aut,
+                                         unsigned max_states);
 
     /// Modular determinization of transition-based Emerson-Lei automata (TELA).
     ///
@@ -148,6 +161,9 @@ namespace kofola {
         /// show macrostate labels in the output
         bool show_names_;
 
+        /// maximum number of states of the construction (0 = no limit)
+        unsigned max_states_ = 0;
+
     public: // METHODS
 
         tela_determinize(const spot::twa_graph_ptr& aut,
@@ -156,6 +172,9 @@ namespace kofola {
 
         /// modular determinization procedure
         spot::twa_graph_ptr run_new();
+
+        /// sets the state budget of the construction (0 = no limit)
+        void set_max_states(unsigned max_states) { max_states_ = max_states; }
 
     private: // METHODS
 

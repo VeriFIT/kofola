@@ -7,6 +7,7 @@
 
 #include "../utils/test_utils.hpp"
 #include "complement/complement_sync.hpp"
+#include "complement/complement_tela.hpp"
 #include <spot/twa/twagraph.hh>
 #include <spot/twaalgos/sccinfo.hh>
 
@@ -65,6 +66,29 @@ TEST_CASE("complementation regressions for crashes and memory errors", "[crash][
             auto aut = test_utils::load_automaton_from_file(dir + file);
             REQUIRE(aut != nullptr);
             with_params("complement", params, [&]() {
+                CHECK(test_utils::test_complement_equivalence(aut, false));
+            });
+        }
+    }
+}
+
+TEST_CASE("the High postprocessing of --tba/--tgba does not hang on the #45 input", "[crash][regression]") {
+    // #45 again: the output portfolio ran Spot's High level with the
+    // simulation-based transition pruning, which took minutes here
+    auto aut = test_utils::load_automaton_from_file(dir + "postponed_subs_tup.hoa");
+    REQUIRE(aut != nullptr);
+    const std::vector<std::pair<std::string, params_t>> test_cases = {
+        {"buchi", {{"nac-alg", "subs_tup"}}},
+        {"tgba", {{"nac-alg", "subs_tup"}}},
+        {"tela", {{"nac-alg", "subs_tup"}, {"post_level", "high"}}},
+    };
+    for (const auto& [output_type, params] : test_cases) {
+        SECTION(output_type + (params.size() > 1 ? " post_level=high" : "")) {
+            with_params("complement", params, [&]() {
+                kofola::OPTIONS.output_type = output_type;
+                auto res = kofola::complement_tela(spot::make_twa_graph(aut, spot::twa::prop_set::all()));
+                if ("buchi" == output_type) { CHECK(res->acc().is_buchi()); }
+                if ("tgba" == output_type) { CHECK(res->acc().is_generalized_buchi()); }
                 CHECK(test_utils::test_complement_equivalence(aut, false));
             });
         }

@@ -111,6 +111,19 @@ The complementation and the inclusion checking might be adjusted by the followin
 | `sd_ind_or_opt` | `yes`,`no`  | Enable Fin-reorganization optimization in the inductive TELA procedure (assumes `tela_det_alg=inductive`) |
 | `raw` | `yes`,`no`  | Skip the final reduction of the result by Spot (the conversion to the type requested by `--tba`/`--tgba` is still done) |
 | `show-macrostate-labels` | `yes`,`no`  | Name the states of the result by their macrostates (`--complement`, `--det`). Implies `raw=yes`. The labels are kept through a `--tba`/`--tgba` conversion when every resulting state can be mapped back to its macrostate (the conversion keeps, renumbers or removes useless states, or degeneralizes); otherwise kofola warns that they are dropped. Deterministic inputs have no macrostates and are not labelled. |
+| `post` | `multi`,`gba`  | Final reduction of a complement with the default (TELA) output: `multi` (default) runs Spot's postprocessor for generalized Büchi, generic and parity outputs and keeps the smallest (states, then acceptance sets); `gba` is the old behaviour (generalized Büchi only). With `--tba`/`--tgba`, Spot's `Low` and (below 500 states) `High` levels are tried |
+| `post_level` | `low`,`high`  | Also try Spot's `High` level in the `post=multi` portfolio (on results with fewer than 500 states) |
+| `post_parity` | `yes`,`no`  | Include the parity candidate in the `post=multi` portfolio (default `yes`) |
+| `det_portfolio` | `yes`,`no` | `--det` postprocessing: keep the smallest deterministic result of Spot's `Low` and `High` levels and (for the default output) ACD-to-parity + simulation (default `yes`); `no` runs only the `Low` pass |
+| `det_fallback` | `no`,`nac`,`all` | `--det`: also run Spot's determinization and keep the smaller result, for inputs with a nondeterministic accepting SCC (`nac`) or for all nondeterministic inputs (`all`); Spot's result is also used when the modular construction fails (default `no`) |
+| `det_fallback_max` | number | State limit of Spot's determinization for `det_fallback` (default `20000`) |
+| `mh_eager` | `yes`,`no` | MH (inherently weak partitions): when the breakpoint is empty, refill it right away and emit the colour only if the refill is empty too (default `yes`) |
+| `mh_vw_split` | `yes`,`no` | With `merge_iwa=yes`, `--complement` and non-Büchi output: put each accepting single-state IW SCC with a self-loop in its own partition, at most 8 (default `yes`) |
+| `safra-sim` | `yes`,`no` | Safra (`nac-alg=safra`): drop a state from the tree if another state of the same partition directly simulates it and has an older brace; (generalized) Büchi inputs only (default `yes`) |
+| `compl_via_det` | `yes`,`no`  | Complementation portfolio (default `no`; generic output only): also determinize the input with `--det` and dualize; keep the smaller result. May produce Emerson-Lei acceptance with more colours |
+| `compl_via_det_max_states` / `compl_via_det_max_aps` | number | Only try `compl_via_det` on inputs with at most this many states (default 30) / APs (default 6) |
+| `compl_via_det_factor` / `compl_via_det_cap` | number | Give up the determinization (including the limit-determinization of nondeterministic accepting SCCs and Spot's determinization, if used) after `min(cap, max(200, factor * n))` states, where `n` is the size of the normal complement (defaults 10 / 2000); `compl_via_det_cap=0` skips `compl_via_det` |
+| `compl_via_det_level` | `high`,`low` | Spot postprocessing level of the dual (default `high`) |
 
 ## Testing
 

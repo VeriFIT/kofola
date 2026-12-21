@@ -67,6 +67,10 @@ namespace kofola
 
         spot::twa_graph_ptr elevatorize(bool only_non_buchi=false);
 
+        /// gives up (throws det_budget_exceeded) once the automaton has more
+        /// than @p max_states states (0 = no limit)
+        void set_max_states(unsigned max_states) { max_states_ = max_states; }
+
         void limit_deter(size_t part_index, size_t scc_idx);
 
         void create_deter_part(size_t scc_idx, kofola::AccClause disjunct);
@@ -106,6 +110,11 @@ namespace kofola
 
         unsigned new_inf_col_;
         unsigned new_fin_col_;
+
+        unsigned max_states_ = 0;
+
+        /// a new state of aut_, within the budget max_states_
+        unsigned new_state();
     };
 
 } // kofola }}}
