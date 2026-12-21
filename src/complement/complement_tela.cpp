@@ -25,6 +25,7 @@
 #include <spot/twaalgos/sccfilter.hh>
 #include "complement_tela.hpp"
 #include "../algorithms/complement_alg_gcb.hpp"
+#include "../algorithms/complement_alg_gba.hpp"
 #include "../algorithms/complement_alg_safra.hpp"
 #include "../util/util.hpp"
 #include "decomposer.hpp"
@@ -122,6 +123,8 @@ struct tela_run
 	bool stop_on_semidet = false;
 	/// out: a generalized co-Büchi partition was used
 	bool used_gcb = false;
+	/// out: a generalized Büchi partition was used
+	bool used_gba = false;
 	/// out: a non-Büchi nondeterministic accepting component was semi-determinized
 	bool semidet_nac = false;
 	/// out: saturate_buchi_nacs() changed the automaton
@@ -220,6 +223,26 @@ bool has_gcb_partition(const spot::twa_graph_ptr& aut)
 	}
 	return false;
 } // has_gcb_partition() }}}
+
+/// whether the complementation of 'aut' (after the elevatorization) uses a
+/// generalized Büchi partition
+bool has_gba_partition(const spot::twa_graph_ptr& aut)
+{ // {{{
+	// the same condition as for the partition type in create_partitions()
+	if (kofola::OPTIONS.operation != "complement" ||
+		kofola::has_value("gba", "no", kofola::OPTIONS.params)) { return false; }
+	spot::scc_info si(aut, spot::scc_info_options::ALL);
+	si.determine_unknown_acceptance();
+	const std::string scc_types = helpers::get_scc_types(si);
+	for (unsigned i = 0; i < si.scc_count(); ++i) {
+		if (helpers::is_accepting_nondetscc(scc_types, i) &&
+			kofola::complement_gcb::get_fin_colours(si, i).empty() &&
+			!kofola::complement_gba::get_inf_colours(si, i).empty()) {
+			return true;
+		}
+	}
+	return false;
+} // has_gba_partition() }}}
 
 } // anonymous namespace }}}
 
@@ -556,6 +579,16 @@ spot::twa_graph_ptr kofola::complement_tela(const spot::twa_graph_ptr& aut)
 		!kofola::has_value("gcb", "no", kofola::OPTIONS.params) &&
 		!kofola::skip_reduction(kofola::OPTIONS.params);
 
+	// Portfolio for generalized Büchi partitions: they are much smaller than
+	// the complement of the degeneralized automaton (the TBA route) when the
+	// result is large, but often larger when it is small.  If the result has
+	// at most gba_portfolio_max states, the TBA route is also tried and the
+	// smaller one is kept.
+	const unsigned gba_max = get_uint_param("gba_portfolio_max", PORTFOLIO_MAX);
+	const bool gba_portfolio = (gba_max > 0) &&
+		!kofola::has_value("gba", "no", kofola::OPTIONS.params) &&
+		!kofola::skip_reduction(kofola::OPTIONS.params);
+
 	// Semi-determinizing a nondeterministic accepting component with a
 	// non-Büchi condition (elevatorization) often blows up; complementing the
 	// automaton degeneralized to a TBA (as with tela=no) is usually much
@@ -583,7 +616,7 @@ spot::twa_graph_ptr kofola::complement_tela(const spot::twa_graph_ptr& aut)
 		!kofola::skip_reduction(kofola::OPTIONS.params);
 
 	spot::twa_graph_ptr copy = nullptr;
-	if (via_det || gcb_portfolio || tba_route || sat_portfolio || sim_portfolio) { // the complementation below may modify its input
+	if (via_det || gcb_portfolio || gba_portfolio || tba_route || sat_portfolio || sim_portfolio) { // the complementation below may modify its input
 		copy = spot::make_twa_graph(aut, spot::twa::prop_set::all());
 	}
 
@@ -614,6 +647,27 @@ spot::twa_graph_ptr kofola::complement_tela(const spot::twa_graph_ptr& aut)
 			res = alt;
 			run = run_tba;
 			route = as_tba;
+		}
+	}
+
+	// before the re-runs below, which then apply to the route that is kept
+	if (gba_portfolio && run.used_gba && res->num_states() <= gba_max) {
+		// the degeneralized route may blow up: its construction gets a budget
+		// relative to what we already have (gba_portfolio_factor, at least 2000)
+		const unsigned factor = get_uint_param("gba_portfolio_factor", 10);
+		const unsigned budget = std::max(2000u, factor * res->num_states());
+		const std::map<std::string, std::string> degen = {{"tela", "no"}, {"gba", "no"}};
+		std::map<std::string, std::string> degen_budget = degen;
+		degen_budget["compl_max_states"] = std::to_string(budget);
+		tela_run run_tba;
+		spot::twa_graph_ptr alt = nullptr;
+		try {
+			alt = attempt(degen_budget, &run_tba);
+		} catch (const kofola::compl_budget_exceeded&) { }
+		if (alt && smaller_aut(alt, res)) {
+			res = alt;
+			run = run_tba;
+			route = degen;
 		}
 	}
 
@@ -784,7 +838,27 @@ spot::twa_graph_ptr complement_tela_main(const spot::twa_graph_ptr& aut, tela_ru
 		p.set_level(spot::postprocessor::Low);
 	}
 	spot::twa_graph_ptr aut_to_compl;
-	aut_to_compl = p.run(aut_reduced);
+	aut_to_compl = nullptr;
+
+	// tela=no on a generalized Büchi input: keep the generalized Büchi
+	// condition (instead of degeneralizing the automaton) if a nondeterministic
+	// accepting SCC then gets a generalized Büchi partition (param gba=no, or
+	// gba_tela_no=no, turns it off)
+	if (!kofola::has_value("tela", "yes", kofola::OPTIONS.params) &&
+		!kofola::has_value("gba", "no", kofola::OPTIONS.params) &&
+		!kofola::has_value("gba_tela_no", "no", kofola::OPTIONS.params) &&
+		aut_reduced->acc().is_generalized_buchi() && aut_reduced->num_sets() >= 2) {
+		spot::postprocessor p_gba;
+		p_gba.set_type(spot::postprocessor::GeneralizedBuchi);
+		p_gba.set_level(is_reduction_suitable(aut_reduced) ? spot::postprocessor::High
+		                                                    : spot::postprocessor::Low);
+		spot::twa_graph_ptr cand = p_gba.run(spot::make_twa_graph(aut_reduced, spot::twa::prop_set::all()));
+		if (cand->acc().is_generalized_buchi() && has_gba_partition(cand)) {
+			aut_to_compl = cand;
+			if (run) { run->used_gba = true; }
+		}
+	}
+	if (!aut_to_compl) { aut_to_compl = p.run(aut_reduced); }
 
 	// When tela=yes, apply elevatorization as a preprocessing step.
 	// This matches the behaviour of main.cpp (which elevatorizes before calling
@@ -798,7 +872,10 @@ spot::twa_graph_ptr complement_tela_main(const spot::twa_graph_ptr& aut, tela_ru
 			run->semidet_nac = true;
 		}
 		aut_to_compl = p.run(elev.elevatorize(true));
-		if (run) { run->used_gcb = has_gcb_partition(aut_to_compl); }
+		if (run) {
+			run->used_gcb = has_gcb_partition(aut_to_compl);
+			run->used_gba = has_gba_partition(aut_to_compl);
+		}
 	}
 
 	if (!kofola::has_value("nac_sat", "no", kofola::OPTIONS.params)) {

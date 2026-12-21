@@ -23,10 +23,17 @@
 #include <spot/twa/twa.hh>
 #include <spot/twaalgos/isdet.hh>
 #include <spot/twaalgos/postproc.hh>
+#include <stdexcept>
 
 
 namespace kofola
-{ // {{{
+{
+	/// thrown when the complement gets more states than the parameter
+	/// compl_max_states allows
+	struct compl_budget_exceeded : public std::runtime_error {
+		compl_budget_exceeded() : std::runtime_error("complementation state budget exceeded") { }
+	};
+ // {{{
 
 /// complements a transition-based Emerson-Lei automaton (TELA)
 spot::twa_graph_ptr complement_tela(const spot::twa_graph_ptr& aut);

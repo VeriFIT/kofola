@@ -32,6 +32,7 @@
 // #include "complement_alg_rank.hpp"
 #include "complement_alg_rank2.hpp"
 #include "complement_alg_subs_tuple.hpp"
+#include "complement_alg_gba.hpp"
 #include "complement_alg_sd_tela.hpp"
 #include "complement_alg_sd_inductive.hpp"
 #include "complement_alg_iadacs.hpp"
@@ -462,6 +463,12 @@ namespace helpers {
         auto it = this->uberstate_to_num_map_.find(&us);
         if (this->uberstate_to_num_map_.end() == it) { // not found
             DEBUG_PRINT_LN("not found!");
+            // optional budget (used for alternative routes that may blow up)
+            auto lim = kofola::OPTIONS.params.find("compl_max_states");
+            if (lim != kofola::OPTIONS.params.end() &&
+                this->cnt_state_ >= std::stoul(lim->second)) {
+                throw kofola::compl_budget_exceeded();
+            }
             std::shared_ptr<uberstate> ptr(new uberstate(us));
             this->num_to_uberstate_map_.push_back(ptr);
             assert(this->num_to_uberstate_map_.size() == this->cnt_state_ + 1);  // invariant
@@ -850,6 +857,12 @@ namespace helpers {
         // complementation; param gcb=no turns it off)
         bool use_gcb = options.operation == "complement" &&
             !kofola::has_value("gcb", "no", options.params);
+        // generalized Büchi NACs (at least two colours; they occur only with
+        // tela=yes, otherwise the input is degeneralized first) get their own
+        // partition with the level-based slice construction of SimCo instead
+        // of being elevatorized or degeneralized (param gba=no turns it off)
+        bool use_gba = options.operation == "complement" &&
+            !kofola::has_value("gba", "no", options.params);
 
         // mh_vw_split (default on for complementation into TELA/TGBA): when
         // merging IWAs, keep accepting IW SCCs that consist of a single state
@@ -968,6 +981,11 @@ namespace helpers {
                 DEBUG_PRINT_LN("SCC " + std::to_string(i) + " is generalized co-Buchi");
                 part_to_type_map[part_index] = PartitionType::GENERALIZED_CO_BUCHI;
                 ++part_index;
+            } else if (use_gba && helpers::is_accepting_nondetscc(scc_types, i) &&
+                       !kofola::complement_gba::get_inf_colours(scc_inf, i).empty()) {
+                DEBUG_PRINT_LN("SCC " + std::to_string(i) + " is generalized Buchi");
+                part_to_type_map[part_index] = PartitionType::GENERALIZED_BUCHI;
+                ++part_index;
             } else if (helpers::is_accepting_nondetscc(scc_types, i)) {
                 DEBUG_PRINT_LN("SCC " + std::to_string(i) + " is NAC");
                 part_to_type_map[part_index] = PartitionType::NONDETERMINISTIC;
@@ -1036,6 +1054,9 @@ namespace helpers {
                 case PartitionType::GENERALIZED_CO_BUCHI:
                     alg = create_generalized_co_buchi_algorithm(i);
                     break;
+                case PartitionType::GENERALIZED_BUCHI:
+                    alg = create_generalized_buchi_algorithm(i);
+                    break;
                 default:
                     throw std::runtime_error("Strange SCC type found!");
             }
@@ -1061,6 +1082,11 @@ namespace helpers {
     } // create_generalized_co_buchi_algorithm() }}}
 
     helpers::tnba_complement::abs_cmpl_alg_p 
+    helpers::tnba_complement::create_generalized_buchi_algorithm(size_t partition_index) { // {{{
+        return std::make_unique<kofola::complement_gba>(*(this->info_.get()), partition_index);
+    } // create_generalized_buchi_algorithm() }}}
+
+    helpers::tnba_complement::abs_cmpl_alg_p
     helpers::tnba_complement::create_inherently_weak_algorithm(size_t partition_index) { // {{{
         return std::make_unique<kofola::complement_mh>(*(this->info_.get()), partition_index);
     } // create_inherently_weak_algorithm() }}}

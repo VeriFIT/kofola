@@ -232,6 +232,31 @@ TEST_CASE("generalized co-Büchi NACs get a round-robin Miyano-Hayashi partition
     CHECK(complement_with(small, {{"tela", "yes"}})->num_states() == 5);
 }
 
+TEST_CASE("generalized Büchi NACs get a partition with SimCo's construction", "[size]") {
+    // SimCo's Random benchmark (LPAR 2026), 4 states, Inf(0)&Inf(1)&Inf(2)&Inf(3):
+    // the NAC used to be complemented after degeneralizing the automaton
+    auto aut = test_utils::load_automaton_from_file(dir + "gba.hoa");
+    REQUIRE(aut != nullptr);
+    CHECK(complement_with(aut, {{"tela", "yes"}, {"gba", "no"}})->num_states() == 76);
+    CHECK(complement_with(aut, {{"tela", "yes"}, {"gba_portfolio_max", "0"}})->num_states() == 37);
+    CHECK(complement_with(aut, {{"tela", "yes"}})->num_states() == 37);
+    // also without tela=yes: the generalized Büchi condition is kept instead
+    // of degeneralizing the automaton
+    CHECK(complement_with(aut, {{"gba", "no"}})->num_states() == 76);
+    CHECK(complement_with(aut)->num_states() == 37);
+    CHECK(complement_with(aut, {{"gba_tela_no", "no"}})->num_states() == 76);
+    // the options of the construction (the results are checked for equivalence)
+    complement_with(aut, {{"tela", "yes"}, {"gba_portfolio_max", "0"}, {"gba_jump", "no"}});
+    complement_with(aut, {{"tela", "yes"}, {"gba_portfolio_max", "0"}, {"gba_merge", "no"}});
+
+    // the complement of the degeneralized automaton is tried as well when
+    // the result is small
+    auto small = test_utils::load_automaton_from_file(dir + "gba_portfolio.hoa");
+    REQUIRE(small != nullptr);
+    CHECK(complement_with(small, {{"tela", "yes"}, {"gba_portfolio_max", "0"}})->num_states() == 37);
+    CHECK(complement_with(small, {{"tela", "yes"}})->num_states() == 22);
+}
+
 TEST_CASE("a NAC with a Büchi condition in a multi-colour automaton is not semi-determinized", "[size]") {
     // acceptance Inf(0) | (Fin(1) & Inf(2)); the NAC carries only colour 0, so
     // its condition is Inf(0), but acc_cond::is_buchi() on the restricted
@@ -242,11 +267,15 @@ TEST_CASE("a NAC with a Büchi condition in a multi-colour automaton is not semi
 }
 
 TEST_CASE("with tela=yes, inputs with a non-Büchi NAC are complemented as a TBA", "[size]") {
+    // the NAC is generalized Büchi; gba=no keeps it a NAC
     auto aut = test_utils::load_automaton_from_file(dir + "nac_tba.hoa");
     REQUIRE(aut != nullptr);
-    CHECK(complement_with(aut, {{"tela", "yes"}, {"nac_tba", "no"}})->num_states() == 20);
+    CHECK(complement_with(aut, {{"tela", "yes"}, {"gba", "no"}, {"nac_tba", "no"}})->num_states() == 20);
+    CHECK(complement_with(aut, {{"tela", "yes"}, {"gba", "no"}})->num_states() == 9);
+    CHECK(complement_with(aut, {{"tela", "yes"}, {"gba", "no"}, {"nac_tba", "both"}})->num_states() == 9);
+    // with the generalized Büchi partition: 26 states, so the TBA is kept
+    CHECK(complement_with(aut, {{"tela", "yes"}, {"gba_portfolio_max", "0"}})->num_states() == 26);
     CHECK(complement_with(aut, {{"tela", "yes"}})->num_states() == 9);
-    CHECK(complement_with(aut, {{"tela", "yes"}, {"nac_tba", "both"}})->num_states() == 9);
     CHECK_THROWS(complement_with(aut, {{"tela", "yes"}, {"nac_tba", "maybe"}}));
 }
 

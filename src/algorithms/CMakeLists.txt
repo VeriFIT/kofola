@@ -3,6 +3,7 @@ set(ALGORITHMS_SOURCES
     abstract_complement_alg.cpp
     complement_alg_mh.cpp
     complement_alg_gcb.cpp
+    complement_alg_gba.cpp
     complement_alg_ncsb.cpp
     complement_alg_ncsb_delay.cpp
     # complement_alg_rank.cpp  # Temporarily excluded due to compilation issues
@@ -18,6 +19,7 @@ set(ALGORITHMS_HEADERS
     abstract_complement_alg.hpp
     complement_alg_mh.hpp
     complement_alg_gcb.hpp
+    complement_alg_gba.hpp
     complement_alg_ncsb.hpp
     complement_alg_ncsb_delay.hpp
     complement_alg_rank.hpp
