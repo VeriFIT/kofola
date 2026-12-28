@@ -46,7 +46,6 @@
 namespace
 { // {{{
 
-/// reads an unsigned numeric parameter (or returns the default)
 /// the value of the parameter 'key', or 'def' if it is not given
 std::string get_param_or(const std::string& key, const std::string& def)
 {
@@ -54,6 +53,7 @@ std::string get_param_or(const std::string& key, const std::string& def)
 	return (kofola::OPTIONS.params.end() == it) ? def : it->second;
 }
 
+/// reads an unsigned numeric parameter (or returns the default)
 unsigned get_uint_param(const std::string& key, unsigned def)
 {
 	auto it = kofola::OPTIONS.params.find(key);

@@ -124,15 +124,6 @@ struct cmpl_info
     shared_breakpoint_(shared_breakpoint)
   { }
 
-  /**
-   * @brief Convert an acceptance condition to its complement in DNF form.
-   *
-   * This function takes a Spot acceptance condition code, computes its complement,
-   * converts it to Disjunctive Normal Form (DNF), and returns it as a vector of AccClause.
-   *
-   * @param code The Spot acceptance condition code to convert.
-   * @return CondDNF The complemented acceptance condition in DNF.
-   */
   /// Is the condition 'acc' of a partition whose edges carry the colours
   /// 'used' a Büchi condition in the sense of Kofola's Büchi procedures (NCSB,
   /// Safra, subs_tup), which take every edge with some colour as accepting?
@@ -164,6 +155,15 @@ struct cmpl_info
       return is_buchi_like(part_to_acc_map_.at(part), used);
   }
 
+  /**
+   * @brief Convert an acceptance condition to its complement in DNF form.
+   *
+   * This function takes a Spot acceptance condition code, computes its complement,
+   * converts it to Disjunctive Normal Form (DNF), and returns it as a vector of AccClause.
+   *
+   * @param code The Spot acceptance condition code to convert.
+   * @return CondDNF The complemented acceptance condition in DNF.
+   */
   static CondDNF acc_code_dnf(const spot::acc_cond::acc_code& code) {
       spot::acc_cond::acc_code dnf_code = code.complement().to_dnf();
       std::vector<spot::acc_cond::acc_code> dnf_clauses = dnf_code.top_disjuncts();
