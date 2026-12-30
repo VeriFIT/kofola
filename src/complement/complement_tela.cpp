@@ -114,6 +114,12 @@ bool smaller_aut(const spot::twa_graph_ptr& lhs, const spot::twa_graph_ptr& rhs)
 /// default bound on the result size for the nac_sat and safra-sim portfolios
 constexpr unsigned PORTFOLIO_MAX = 20000;
 
+/// default bound on the work (see tnba_complement::get_work()) of the first
+/// complementation for the same portfolios.  On the omega and ltl_tela
+/// benchmarks, all values between 200000 and 2000000 keep the same gains of the
+/// safra-sim portfolio; almost all re-runs within this one take below 10 s.
+constexpr unsigned RERUN_MAX_WORK = 200000;
+
 /// information exchanged with complement_tela_main()
 struct tela_run
 {
@@ -128,6 +134,8 @@ struct tela_run
 	bool saturated = false;
 	/// out: Safra's simulation-based pruning removed a label
 	bool safra_pruned = false;
+	/// out: work done by complement_sync()
+	unsigned long work = 0;
 };
 
 /// the complementation procedure itself (without the portfolio)
@@ -589,7 +597,11 @@ spot::twa_graph_ptr kofola::complement_tela(const spot::twa_graph_ptr& aut)
 	// simulation-based pruning: both make the raw complement smaller on
 	// average, but the reduced complement is sometimes (much) larger; if the
 	// result has at most *_portfolio_max states, the complement without
-	// the respective step is also computed
+	// the respective step is also computed.  A re-run costs about as much as
+	// the first run, so it is skipped if that one did too much work: a slow
+	// complementation may well have a small result.
+	const unsigned max_work = get_uint_param("rerun_max_work", RERUN_MAX_WORK);
+	auto cheap = [&](const tela_run& r) { return 0 == max_work || r.work <= max_work; };
 	const unsigned sat_max = get_uint_param("nac_sat_portfolio_max", PORTFOLIO_MAX);
 	const bool sat_portfolio = (sat_max > 0) &&
 		!kofola::has_value("nac_sat", "no", kofola::OPTIONS.params) &&
@@ -634,7 +646,7 @@ spot::twa_graph_ptr kofola::complement_tela(const spot::twa_graph_ptr& aut)
 		}
 	}
 
-	if (sat_portfolio && run.saturated && res->num_states() <= sat_max) {
+	if (sat_portfolio && run.saturated && cheap(run) && res->num_states() <= sat_max) {
 		auto changes = route;
 		changes["nac_sat"] = "no";
 		spot::twa_graph_ptr alt = attempt(changes, nullptr);
@@ -644,7 +656,7 @@ spot::twa_graph_ptr kofola::complement_tela(const spot::twa_graph_ptr& aut)
 		}
 	}
 
-	if (sim_portfolio && run.safra_pruned && res->num_states() <= sim_max) {
+	if (sim_portfolio && run.safra_pruned && cheap(run) && res->num_states() <= sim_max) {
 		auto changes = route;
 		changes["safra-sim"] = "no";
 		spot::twa_graph_ptr alt = attempt(changes, nullptr);
@@ -827,9 +839,13 @@ spot::twa_graph_ptr complement_tela_main(const spot::twa_graph_ptr& aut, tela_ru
 	}
 
 	kofola::complement_safra::pruned_any = false;
-	auto res = kofola::complement_sync(aut_to_compl);
+	unsigned long work = 0;
+	auto res = kofola::complement_sync(aut_to_compl, &work);
 	DEBUG_PRINT_LN("finished call to run_new()");
-	if (run) { run->safra_pruned = kofola::complement_safra::pruned_any; }
+	if (run) {
+		run->safra_pruned = kofola::complement_safra::pruned_any;
+		run->work = work;
+	}
 
 	return apply_postprocessing(res, aut_reduced);
 }

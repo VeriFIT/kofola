@@ -199,6 +199,9 @@ TEST_CASE("the complement without Safra's pruning is kept when it is smaller", "
     REQUIRE(aut != nullptr);
     CHECK(complement_with(aut, {{"safra_sim_portfolio_max", "0"}})->num_states() == 348);
     CHECK(complement_with(aut)->num_states() == 88);
+    // the re-run is skipped if the first complementation was too expensive
+    CHECK(complement_with(aut, {{"rerun_max_work", "1"}})->num_states() == 348);
+    CHECK(complement_with(aut, {{"rerun_max_work", "0"}})->num_states() == 88);
 }
 
 TEST_CASE("det_fallback keeps Spot's determinization when it is smaller", "[size][determinize]") {

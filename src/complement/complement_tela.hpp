@@ -62,7 +62,9 @@ void warn_if_labels_dropped(const spot::const_twa_graph_ptr& aut,
                             const spot::const_twa_graph_ptr& res);
 
 /// complements a TELA using the synchronous algorithm (cf. paper)
-spot::twa_graph_ptr complement_sync(const spot::twa_graph_ptr& aut);
+/// if 'work' is given, it is set to an estimate of the cost of the construction
+/// (see tnba_complement::get_work()), which does not depend on the machine
+spot::twa_graph_ptr complement_sync(const spot::twa_graph_ptr& aut, unsigned long* work = nullptr);
 
 /**
  * @brief Check if an automaton is suitable for reduction.

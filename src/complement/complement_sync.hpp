@@ -90,6 +90,9 @@ namespace helpers
         // Direct simulation on source automaton.
         kofola::Simulation dir_sim_;
 
+        // see get_work()
+        unsigned long work_ = 0;
+
         // vector of reachable states for every state
         kofola::ReachableVector reachable_vector_;
 
@@ -169,6 +172,14 @@ namespace helpers
         tnba_complement& operator=(tnba_complement&&) = delete;
 
         unsigned get_num_states();
+
+        /// Estimate of the work done by the constructor and run_new(): the
+        /// number of computed successors (macrostate, class of letters), plus
+        /// n^2/20 for the direct simulation of the input with n states, which
+        /// dominates on inputs with thousands of states.  The weight makes both
+        /// parts cost about the same time per unit; the size of the result
+        /// tells little about either of them.
+        unsigned long get_work() const { return this->work_; }
 
         std::unique_ptr<kofola::cmpl_info> get_cmpl_info() { 
             if (!info_) return nullptr;               // handle empty pointer

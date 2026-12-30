@@ -131,6 +131,7 @@ namespace helpers {
         if(this->sim_prune_) {
             // Perform reduction and compute simulation on the current automaton.
             // This may change the automaton (state count, edges, etc.).
+            this->work_ += static_cast<unsigned long>(aut->num_states()) * aut->num_states() / 20;
             this->reduce_and_compute_simulation();
 
             // The automaton potentially changed; refresh dependent structures.
@@ -1458,6 +1459,7 @@ namespace helpers {
                 if (letter == bddfalse) { continue; }
                 DEBUG_PRINT_LN("symbol: " + std::to_string(letter));
 
+                ++this->work_;
                 vec_state_taggedcol succs = this->get_succ_uberstates(us, letter);
                 us_post.emplace_back(std::make_pair(letter, succs));
 
@@ -1661,7 +1663,7 @@ namespace helpers {
     }
 }
 
-spot::twa_graph_ptr kofola::complement_sync(const spot::twa_graph_ptr& aut)
+spot::twa_graph_ptr kofola::complement_sync(const spot::twa_graph_ptr& aut, unsigned long* work)
 {
     spot::scc_info si(aut, spot::scc_info_options::ALL);
 
@@ -1673,6 +1675,7 @@ spot::twa_graph_ptr kofola::complement_sync(const spot::twa_graph_ptr& aut)
     
     auto comp = helpers::tnba_complement(aut, si);
     auto res = comp.run_new();
+    if (work) { *work = comp.get_work(); }
 
     return res;
 }

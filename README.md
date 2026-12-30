@@ -132,6 +132,7 @@ The complementation and the inclusion checking might be adjusted by the followin
 | `nac_sat_max` | number | Saturate only SCCs with at most this many states on cycles of non-accepting edges (default `8`) |
 | `nac_sat_portfolio_max` | number | If saturation changed the input and the complement has at most this many states, the complement without saturation is also computed and the smaller one is kept (default `20000`; `0` turns it off) |
 | `safra_sim_portfolio_max` | number | If the simulation-based pruning of Safra trees (`safra-sim`) removed a state and the complement has at most this many states, the complement without the pruning is also computed and the smaller one is kept (default `20000`; `0` turns it off) |
+| `rerun_max_work` | number | Skip the re-runs of `nac_sat_portfolio_max` and `safra_sim_portfolio_max` if the first complementation was more expensive than this, measured as the number of computed successors of macrostates plus `n^2/20` for an input with `n` states (default `200000`; `0` means no limit) |
 
 ## Testing
 
