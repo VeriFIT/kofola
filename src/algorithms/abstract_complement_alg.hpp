@@ -124,6 +124,37 @@ struct cmpl_info
     shared_breakpoint_(shared_breakpoint)
   { }
 
+  /// Is the condition 'acc' of a partition whose edges carry the colours
+  /// 'used' a Büchi condition in the sense of Kofola's Büchi procedures (NCSB,
+  /// Safra, subs_tup), which take every edge with some colour as accepting?
+  /// That is: a run is accepting iff it sees some colour infinitely often.
+  ///
+  /// acc_cond::is_buchi() is not the right test here: the condition of a
+  /// partition is restricted to its colours, but keeps all the sets of the
+  /// automaton, so it is never "Büchi" in an automaton with more colours.
+  static bool is_buchi_like(const spot::acc_cond& acc, spot::acc_cond::mark_t used) {
+      std::vector<unsigned> sets;
+      for (unsigned s : used.sets()) { sets.push_back(s); }
+      if (sets.empty()) { return false; }
+      if (sets.size() > 12) { return acc.is_buchi(); }   // keep the test cheap
+      if (acc.accepting(spot::acc_cond::mark_t{})) { return false; }
+      for (unsigned mask = 1; mask < (1u << sets.size()); ++mask) {
+          spot::acc_cond::mark_t m{};
+          for (unsigned j = 0; j < sets.size(); ++j) {
+              if (mask & (1u << j)) { m.set(sets[j]); }
+          }
+          if (!acc.accepting(m)) { return false; }
+      }
+      return true;
+  }
+
+  /// is_buchi_like() for partition 'part'
+  bool is_buchi_partition(size_t part) const {
+      spot::acc_cond::mark_t used{};
+      for (unsigned scc : part_to_scc_map_.at(part)) { used |= scc_info_.acc_sets_of(scc); }
+      return is_buchi_like(part_to_acc_map_.at(part), used);
+  }
+
   /**
    * @brief Convert an acceptance condition to its complement in DNF form.
    *

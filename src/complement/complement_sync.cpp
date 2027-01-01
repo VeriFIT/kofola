@@ -131,6 +131,7 @@ namespace helpers {
         if(this->sim_prune_) {
             // Perform reduction and compute simulation on the current automaton.
             // This may change the automaton (state count, edges, etc.).
+            this->work_ += static_cast<unsigned long>(aut->num_states()) * aut->num_states() / 20;
             this->reduce_and_compute_simulation();
 
             // The automaton potentially changed; refresh dependent structures.
@@ -1078,7 +1079,7 @@ namespace helpers {
     helpers::tnba_complement::abs_cmpl_alg_p 
     helpers::tnba_complement::create_deterministic_algorithm(size_t partition_index) { // {{{
         // take the acceptance condition simplified according to the partition
-        bool is_buchi = this->info_->part_to_acc_map_.at(partition_index).is_buchi();
+        bool is_buchi = this->info_->is_buchi_partition(partition_index);
         
         if (is_buchi) {
             if (kofola::has_value("ncsb-delay", "yes", kofola::OPTIONS.params)) {
@@ -1109,7 +1110,7 @@ namespace helpers {
     helpers::tnba_complement::abs_cmpl_alg_p 
     helpers::tnba_complement::create_strongly_deterministic_algorithm(size_t partition_index) { // {{{
         // take the acceptance condition simplified according to the partition
-        bool is_buchi = this->info_->part_to_acc_map_.at(partition_index).is_buchi();
+        bool is_buchi = this->info_->is_buchi_partition(partition_index);
 
         if (is_buchi) {
             return std::make_unique<kofola::complement_ncsb>(*(this->info_.get()), partition_index);
@@ -1136,7 +1137,7 @@ namespace helpers {
      */
     helpers::tnba_complement::abs_cmpl_alg_p 
     helpers::tnba_complement::create_nondeterministic_algorithm(size_t partition_index) { // {{{
-        bool is_buchi = this->info_->part_to_acc_map_.at(partition_index).is_buchi();
+        bool is_buchi = this->info_->is_buchi_partition(partition_index);
 
         if(!is_buchi) {
             throw std::runtime_error("Algorithm for general components is not implemented");
@@ -1458,6 +1459,7 @@ namespace helpers {
                 if (letter == bddfalse) { continue; }
                 DEBUG_PRINT_LN("symbol: " + std::to_string(letter));
 
+                ++this->work_;
                 vec_state_taggedcol succs = this->get_succ_uberstates(us, letter);
                 us_post.emplace_back(std::make_pair(letter, succs));
 
@@ -1661,7 +1663,7 @@ namespace helpers {
     }
 }
 
-spot::twa_graph_ptr kofola::complement_sync(const spot::twa_graph_ptr& aut)
+spot::twa_graph_ptr kofola::complement_sync(const spot::twa_graph_ptr& aut, unsigned long* work)
 {
     spot::scc_info si(aut, spot::scc_info_options::ALL);
 
@@ -1673,6 +1675,7 @@ spot::twa_graph_ptr kofola::complement_sync(const spot::twa_graph_ptr& aut)
     
     auto comp = helpers::tnba_complement(aut, si);
     auto res = comp.run_new();
+    if (work) { *work = comp.get_work(); }
 
     return res;
 }
